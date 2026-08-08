@@ -1,0 +1,187 @@
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// MEMBER / PROVIDER replace ELDER / EXPERT. ADMIN unchanged.
+// Existing documents are migrated by scripts/migrate-to-connected.ts
+enum Role {
+  MEMBER
+  PROVIDER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+model User {
+  id                       String        @id @default(auto()) @map("_id") @db.ObjectId
+  name                     String
+  email                    String        @unique
+  password                 String
+  role                     Role
+  /// Capabilities a user may hold: MEMBER, PROVIDER (ADMIN uses role only).
+  capabilities             String[]
+  accountStatus            AccountStatus @default(ACTIVE)
+  suspendedAt              DateTime?
+  bannedAt                 DateTime?
+  bio                      String?
+  topics                   String[]
+  languages                String[]      @default([])
+  /// General area only (e.g. Colombo) — never a street address.
+  location                 String?
+  availabilityNote         String?
+  image                    String?
+  // Unique when set is enforced by scripts/ensure-indexes.ts (partial unique).
+  stripeAccountId          String?
+  stripeOnboardingComplete Boolean       @default(false)
+  pricePerSession          Float?
+  createdAt                DateTime      @default(now())
+  updatedAt                DateTime      @updatedAt
+
+  @@index([role, accountStatus])
+  @@index([location])
+}
+
+model Topic {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  slug        String   @unique
+  description String?
+  icon        String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([active, name])
+}
+
+enum SessionStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  ACTIVE
+  ENDED
+}
+
+enum SessionType {
+  MEETING
+}
+
+enum NotificationType {
+  SESSION_INVITE
+  SESSION_STARTED
+  SESSION_ENDED
+  BOOKING_REQUEST
+  BOOKING_CONFIRMED
+  BOOKING_CANCELLED
+  PAYMENT_RELEASED
+  REPORT_SUBMITTED
+  REPORT_RESOLVED
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum PaymentStatus {
+  NOT_REQUIRED
+  PENDING
+  AUTHORIZED
+  RELEASED
+  FAILED
+  REFUNDED
+}
+
+model Session {
+  id                    String        @id @default(auto()) @map("_id") @db.ObjectId
+  /// Mapped to legacy elderId column to preserve existing documents.
+  memberId              String        @map("elderId") @db.ObjectId
+  /// Mapped to legacy expertId column to preserve existing documents.
+  providerId            String        @map("expertId") @db.ObjectId
+  /// Reuses legacy livekitRoom unique field as a meeting reference code.
+  meetingRef            String        @unique @map("livekitRoom")
+  status                SessionStatus @default(PENDING)
+  type                  SessionType   @default(MEETING)
+  topic                 String?
+  price                 Float?
+  scheduledAt           DateTime?
+  /// Shared after payment confirmation (venue / meetup details). Private until then.
+  meetingDetails        String?
+  stripePaymentIntentId String?       @unique
+  paymentStatus         PaymentStatus @default(NOT_REQUIRED)
+  paymentAuthorizedAt   DateTime?
+  paymentReleasedAt     DateTime?
+  completedAt           DateTime?
+  cancelledAt           DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  endedAt               DateTime?
+
+  @@index([memberId, scheduledAt])
+  @@index([providerId, scheduledAt])
+  @@index([status, scheduledAt])
+  @@index([paymentStatus, createdAt])
+}
+
+model Review {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  sessionId  String   @unique @db.ObjectId
+  memberId   String   @map("elderId") @db.ObjectId
+  providerId String   @map("expertId") @db.ObjectId
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@index([providerId, createdAt])
+  @@index([memberId, createdAt])
+}
+
+model Report {
+  id             String       @id @default(auto()) @map("_id") @db.ObjectId
+  sessionId      String       @db.ObjectId
+  reporterId     String       @db.ObjectId
+  reportedUserId String       @db.ObjectId
+  reason         String
+  status         ReportStatus @default(OPEN)
+  resolvedAt     DateTime?
+  resolvedById   String?      @db.ObjectId
+  createdAt      DateTime     @default(now())
+
+  @@index([status, createdAt])
+  @@index([reportedUserId, createdAt])
+  @@index([reporterId, createdAt])
+}
+
+model BookingSlot {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  sessionId   String   @unique @db.ObjectId
+  providerId  String   @map("expertId") @db.ObjectId
+  scheduledAt DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([providerId, scheduledAt])
+}
+
+model Notification {
+  id        String           @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String           @db.ObjectId
+  type      NotificationType
+  title     String
+  body      String
+  read      Boolean          @default(false)
+  sessionId String?          @db.ObjectId
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+}
