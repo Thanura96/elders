@@ -1,7 +1,7 @@
 /**
  * Ensures MongoDB indexes that Prisma cannot express (partial unique indexes).
  *
- * stripeAccountId must be unique when present, but many users (elders) have no
+ * stripeAccountId must be unique when present, but many users (members) have no
  * Stripe Connect account. A normal unique index treats null as a value and only
  * allows one such user — breaking signup. A partial unique index fixes this.
  *

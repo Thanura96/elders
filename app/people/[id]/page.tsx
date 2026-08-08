@@ -71,7 +71,7 @@ export default async function PersonProfilePage({ params }: PersonPageProps) {
         </Button>
         {canBook && person.id !== session.user.id && (
           <Button href={`/bookings/${person.id}`} variant="primary" size="lg">
-            Arrange a meeting
+            Book a Meeting
           </Button>
         )}
       </div>

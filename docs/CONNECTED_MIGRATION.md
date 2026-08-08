@@ -51,4 +51,8 @@ Removed env vars: `LIVEKIT_*`, `NEXT_PUBLIC_LIVEKIT_URL`, `NEXT_PUBLIC_SOCKET_UR
 
 ## Navigation
 
-Home · Discover · Topics · My Meetings · My Profile · Availability (providers) · Admin
+Home · Discover People · Topics · My Meetings · My Profile · Availability (providers) · Admin
+
+## URL notes
+
+Booking pages use `/bookings/[providerId]`. The previous folder name `[expertId]` was renamed; the URL path shape `/bookings/<id>` is unchanged for existing links.

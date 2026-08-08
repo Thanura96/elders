@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { BarChart3, CreditCard, Flag, LayoutDashboard, Users, Video } from "lucide-react";
+import { BarChart3, CreditCard, Flag, LayoutDashboard, Users, CalendarDays } from "lucide-react";
 
 const links = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/users", label: "Users", icon: Users },
-  { href: "/admin/sessions", label: "Sessions", icon: Video },
+  { href: "/admin/sessions", label: "Meetings", icon: CalendarDays },
   { href: "/admin/reports", label: "Reports", icon: Flag },
   { href: "/admin/payments", label: "Payments", icon: CreditCard },
   { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },

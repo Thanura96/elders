@@ -30,5 +30,3 @@ export interface ProviderProfile {
   pricePerSession?: number | null;
 }
 
-/** @deprecated Use ProviderProfile */
-export type ExpertProfile = ProviderProfile;

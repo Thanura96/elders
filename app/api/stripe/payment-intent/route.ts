@@ -50,13 +50,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "This booking has invalid payment details." }, { status: 400 });
   }
 
-  const expert = await prisma.user.findFirst({
+  const provider = await prisma.user.findFirst({
     where: { id: booking.providerId, role: "PROVIDER" },
     select: { stripeAccountId: true, stripeOnboardingComplete: true },
   });
-  if (!expert?.stripeAccountId || !expert.stripeOnboardingComplete) {
+  if (!provider?.stripeAccountId || !provider.stripeOnboardingComplete) {
     return NextResponse.json(
-      { error: "The expert is not ready to accept payments." },
+      { error: "The provider is not ready to accept payments." },
       { status: 409 }
     );
   }
@@ -94,16 +94,16 @@ export async function POST(request: NextRequest) {
         capture_method: "manual",
         automatic_payment_methods: { enabled: true },
         application_fee_amount: platformFeeFor(amount),
-        transfer_data: { destination: expert.stripeAccountId },
+        transfer_data: { destination: provider.stripeAccountId },
         metadata: {
           sessionId: booking.id,
           memberId: booking.memberId,
           providerId: booking.providerId,
           topic: booking.topic,
         },
-        description: `Connected session: ${booking.topic}`,
+        description: `Connected meeting: ${booking.topic}`,
       },
-      { idempotencyKey: `elders-connect-booking-${booking.id}` }
+      { idempotencyKey: `connected-booking-${booking.id}` }
     );
 
     await prisma.session.update({

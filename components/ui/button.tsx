@@ -21,7 +21,7 @@ export const Button = React.forwardRef<any, ButtonProps>(
           "bg-white text-blue-800 hover:bg-blue-50 border-3 border-blue-800": variant === "outline",
           "bg-red-700 text-white hover:bg-red-800 border-2 border-transparent": variant === "danger",
         },
-        // Sizes (Elder friendly large hit areas)
+        // Sizes (Large accessible hit areas)
         {
           "text-lg px-6 py-3 min-h-[48px]": size === "md",
           "text-xl px-8 py-4 min-h-[56px]": size === "lg",

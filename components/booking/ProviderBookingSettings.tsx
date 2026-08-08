@@ -5,19 +5,19 @@ import { CreditCard, CircleCheck, ExternalLink, LoaderCircle } from "lucide-reac
 import Button from "@/components/ui/button";
 import Input from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { updateExpertPricingAction } from "@/app/actions/booking";
+import { updateProviderPricingAction } from "@/app/actions/booking";
 
-interface ExpertBookingSettingsProps {
+interface ProviderBookingSettingsProps {
   initialPrice: number | null;
   initiallyConnected: boolean;
   initiallyComplete: boolean;
 }
 
-export default function ExpertBookingSettings({
+export default function ProviderBookingSettings({
   initialPrice,
   initiallyConnected,
   initiallyComplete,
-}: ExpertBookingSettingsProps) {
+}: ProviderBookingSettingsProps) {
   const { toast } = useToast();
   const [price, setPrice] = useState(initialPrice?.toString() ?? "");
   const [saving, setSaving] = useState(false);
@@ -30,14 +30,14 @@ export default function ExpertBookingSettings({
     const value = Number(price);
     setSaving(true);
     try {
-      const result = await updateExpertPricingAction(value);
+      const result = await updateProviderPricingAction(value);
       if (result.error) {
         toast(result.error, "error");
       } else {
-        toast("Your session price has been saved.");
+        toast("Your meeting price has been saved.");
       }
     } catch {
-      toast("We could not save your session price.", "error");
+      toast("We could not save your meeting price.", "error");
     } finally {
       setSaving(false);
     }
@@ -70,22 +70,22 @@ export default function ExpertBookingSettings({
         setComplete(Boolean(result.complete));
       }
     } catch {
-      // The stored server state remains visible when a status refresh is unavailable.
+      // Keep stored status visible if refresh fails.
     }
   };
 
   return (
     <section className="bg-blue-50/50 border-3 border-blue-200 dark:bg-zinc-900/50 dark:border-zinc-800 p-7 rounded-3xl flex flex-col gap-5 text-left">
       <div>
-        <h2 className="text-2xl font-black text-blue-950 dark:text-blue-200">Paid bookings</h2>
+        <h2 className="text-2xl font-black text-blue-950 dark:text-blue-200">Paid meetings</h2>
         <p className="text-lg font-semibold text-zinc-700 dark:text-zinc-300 mt-1">
-          Set a clear session price, then connect Stripe to receive payouts safely.
+          Set a clear meeting price, then connect Stripe to receive payouts safely.
         </p>
       </div>
 
       <form onSubmit={savePrice} className="flex flex-col gap-3">
         <Input
-          label="Price per session (USD)"
+          label="Price per meeting (USD)"
           inputMode="decimal"
           min="5"
           max="2000"
@@ -93,10 +93,10 @@ export default function ExpertBookingSettings({
           type="number"
           value={price}
           onChange={(event) => setPrice(event.target.value)}
-          helperText="Elders will see this price before booking. Minimum $5."
+          helperText="Members will see this price before booking. Minimum $5."
         />
         <Button type="submit" size="md" disabled={saving} className="w-full">
-          {saving ? "Saving price…" : "Save session price"}
+          {saving ? "Saving price…" : "Save meeting price"}
         </Button>
       </form>
 
@@ -113,7 +113,7 @@ export default function ExpertBookingSettings({
             </h3>
             <p className="text-base font-semibold text-zinc-600 dark:text-zinc-400">
               {complete
-                ? "You can accept bookings and receive 80% of each completed session."
+                ? "You can accept bookings and receive 80% of each completed meeting."
                 : "Stripe securely verifies your details and sends your payouts."}
             </p>
           </div>

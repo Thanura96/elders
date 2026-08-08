@@ -12,9 +12,6 @@ export const ProviderPriceSchema = z.object({
     .max(2_000, "Set a meeting price below $2,000."),
 });
 
-/** @deprecated Use ProviderPriceSchema */
-export const ExpertPriceSchema = ProviderPriceSchema;
-
 export const CreateBookingSchema = z.object({
   providerId: z.string().min(1, "Please choose a person to meet."),
   topic: z.string().trim().min(1, "Please choose a topic.").max(120),
@@ -22,10 +19,9 @@ export const CreateBookingSchema = z.object({
 });
 
 export const AvailabilityQuerySchema = z.object({
-  providerId: z.string().min(1).optional(),
-  expertId: z.string().min(1).optional(),
+  providerId: z.string().min(1, "Provider is required."),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid date."),
-}).refine((d) => d.providerId || d.expertId, { message: "Provider is required." });
+});
 
 export const PaymentIntentSchema = z.object({
   sessionId: z.string().min(1),

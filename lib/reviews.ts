@@ -12,9 +12,6 @@ export const getProviderRatingSummaries = unstable_cache(
   { revalidate: 300 }
 );
 
-/** @deprecated */
-export const getExpertRatingSummaries = getProviderRatingSummaries;
-
 export async function getAverageRatings(providerIds: string[]): Promise<Map<string, number>> {
   if (!providerIds.length) return new Map();
   const rows = await prisma.review.groupBy({

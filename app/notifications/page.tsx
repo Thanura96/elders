@@ -21,7 +21,7 @@ export default async function NotificationsPage() {
             Your Alerts
           </h1>
           <p className="text-xl font-bold text-zinc-600 dark:text-zinc-400">
-            Session invites, messages, and updates appear here.
+            Meeting invites, bookings, and updates appear here.
           </p>
         </div>
         <MarkAllReadButton />

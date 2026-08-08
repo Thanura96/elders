@@ -2,31 +2,29 @@
 
 ## 1. Database and schema
 
-Create a MongoDB Atlas replica-set cluster. Add its connection string as `DATABASE_URL`, then apply the schema and indexes:
+Create a MongoDB Atlas replica-set cluster. Set `DATABASE_URL`, then:
 
 ```bash
 npx prisma db push
 npx prisma generate
+npm run db:migrate-connected
+npm run db:indexes
 ```
 
-MongoDB uses `db push`; Prisma's relational migration workflow is not available for this datasource.
+MongoDB uses `db push` (not SQL migrations). Do not drop collections.
 
 ## 2. Vercel frontend
 
-Deploy the Next.js app to Vercel and configure every value from `.env.example`. Set `NEXT_PUBLIC_APP_URL` to the canonical HTTPS URL. Add `BLOB_READ_WRITE_TOKEN` to enable validated image uploads.
+Deploy the Next.js app to Vercel and configure values from `.env.example`. Set `NEXT_PUBLIC_APP_URL` to the canonical HTTPS URL. Add `BLOB_READ_WRITE_TOKEN` for profile uploads.
 
-The app sets security headers in `next.config.ts`. Confirm Stripe's domains, LiveKit's WebSocket endpoint, and Vercel Blob image URLs are allowed by your final CSP.
+Confirm Stripe domains and Vercel Blob image hosts are allowed by CSP in `next.config.ts`.
 
-## 3. Stripe and LiveKit
+## 3. Stripe
 
-- Point Stripe Connect webhooks to `/api/webhooks/stripe` and enable the documented events in `docs/PHASES.md`.
+- Point Connect webhooks to `/api/webhooks/stripe`.
 - Use separate Stripe test and live keys.
-- Restrict LiveKit Cloud API keys and rotate them regularly.
+- Enable Stripe Connect Express for provider payouts.
 
-## 4. Socket.IO server
+## 4. Rate limiting and monitoring
 
-Vercel serverless functions are not suitable for a long-lived custom Socket.IO server. Deploy this repository's `server.ts` to a Docker VPS/container service with `docker compose up -d --build`, or run Socket.IO as a dedicated service. Put it behind HTTPS/WSS, set `NEXT_PUBLIC_SOCKET_URL` on the Vercel frontend to that public URL, and configure a sticky-session-capable proxy if multiple replicas are used.
-
-## 5. Rate limiting and monitoring
-
-The application has a process-local rate limiter for sensitive actions. For horizontally scaled production, enable equivalent shared limits in a WAF or API gateway (for example, Vercel Firewall/edge controls, Cloudflare, or Redis-backed limits). Monitor Stripe webhook failures, Socket.IO disconnects, LiveKit errors, and MongoDB Atlas alerts.
+The app has process-local rate limits on sensitive actions. For horizontal scale, add shared WAF/edge limits. Monitor Stripe webhook failures and MongoDB Atlas alerts.

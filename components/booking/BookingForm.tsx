@@ -10,7 +10,7 @@ import { createBookingAction } from "@/app/actions/booking";
 
 interface BookingFormProps {
   providerId: string;
-  expertName: string;
+  providerName: string;
   topics: string[];
 }
 
@@ -18,7 +18,7 @@ function utcDateString(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
-export default function BookingForm({ providerId, expertName, topics }: BookingFormProps) {
+export default function BookingForm({ providerId, providerName, topics }: BookingFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [date, setDate] = useState(() => {
@@ -95,7 +95,7 @@ export default function BookingForm({ providerId, expertName, topics }: BookingF
         setError(result.error);
         toast(result.error, "error");
       } else if (result.sessionId) {
-        toast(`Your time with ${expertName} is reserved. Now complete secure payment.`);
+        toast(`Your meeting with ${providerName} is reserved. Now complete secure payment.`);
         router.push(`/payments/${result.sessionId}`);
       }
     } catch {

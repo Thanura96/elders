@@ -7,7 +7,7 @@ import { formatCurrency } from "@/lib/stripe";
 import { hasCapability } from "@/lib/capabilities";
 
 interface BookingPageProps {
-  params: Promise<{ expertId: string }>;
+  params: Promise<{ providerId: string }>;
 }
 
 export default async function BookingPage({ params }: BookingPageProps) {
@@ -17,7 +17,7 @@ export default async function BookingPage({ params }: BookingPageProps) {
     redirect("/dashboard");
   }
 
-  const { expertId: providerId } = await params;
+  const { providerId } = await params;
   const provider = await prisma.user.findFirst({
     where: {
       id: providerId,
@@ -46,7 +46,7 @@ export default async function BookingPage({ params }: BookingPageProps) {
       <div className="flex flex-col gap-2 text-left">
         <p className="text-lg font-extrabold text-amber-800">STEP 1 OF 2</p>
         <h1 className="text-4xl sm:text-5xl font-black text-blue-900">
-          Arrange a meeting with {provider.name}
+          Book a Meeting with {provider.name}
         </h1>
         <p className="text-xl font-bold text-zinc-600">
           Choose a shared interest, date, and time for an in-person meeting.
@@ -71,7 +71,7 @@ export default async function BookingPage({ params }: BookingPageProps) {
         {available ? (
           <BookingForm
             providerId={provider.id}
-            expertName={provider.name}
+            providerName={provider.name}
             topics={provider.topics}
           />
         ) : (
@@ -79,7 +79,7 @@ export default async function BookingPage({ params }: BookingPageProps) {
             <p className="text-xl font-black">This person is not accepting paid bookings yet.</p>
             <p className="text-lg font-semibold">Please choose someone else or try again later.</p>
             <Button href="/explore" variant="outline" className="self-start">
-              Back to Discover
+              Back to Discover People
             </Button>
           </div>
         )}

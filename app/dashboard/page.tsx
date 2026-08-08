@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import Button from "@/components/ui/button";
-import ExpertBookingSettings from "@/components/booking/ExpertBookingSettings";
+import ProviderBookingSettings from "@/components/booking/ProviderBookingSettings";
 import BookingSessionCard from "@/components/booking/BookingSessionCard";
 import { formatCurrency, PLATFORM_COMMISSION_RATE } from "@/lib/stripe";
 import { isProvider, isMember, roleLabel } from "@/lib/capabilities";
@@ -182,7 +182,7 @@ export default async function DashboardPage() {
       </section>
 
       {providerView && (
-        <ExpertBookingSettings
+        <ProviderBookingSettings
           initialPrice={user.pricePerSession}
           initiallyConnected={Boolean(user.stripeAccountId)}
           initiallyComplete={user.stripeOnboardingComplete}

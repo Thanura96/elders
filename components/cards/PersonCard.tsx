@@ -1,6 +1,5 @@
 import React from "react";
 import Image from "next/image";
-import Link from "next/link";
 import Button from "@/components/ui/button";
 
 export interface PersonCardProps {
@@ -126,7 +125,7 @@ export const PersonCard: React.FC<PersonCardProps> = ({
         </Button>
         {showBookButton && (
           <Button href={`/bookings/${id}`} variant="primary" size="lg" className="w-full">
-            Arrange Meeting
+            Book a Meeting
           </Button>
         )}
       </div>
@@ -134,6 +133,4 @@ export const PersonCard: React.FC<PersonCardProps> = ({
   );
 };
 
-/** @deprecated Use PersonCard */
-export const ExpertCard = PersonCard;
 export default PersonCard;

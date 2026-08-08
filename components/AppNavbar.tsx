@@ -45,7 +45,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({ user }) => {
                 className="flex items-center gap-2 text-lg font-bold hover:text-amber-300 p-2 rounded-lg hover:bg-blue-800 transition-colors focus:outline-none focus:ring-4 focus:ring-amber-400"
               >
                 <Compass className="w-6 h-6" />
-                <span>Discover</span>
+                <span>Discover People</span>
               </Link>
 
               <Link

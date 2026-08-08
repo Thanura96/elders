@@ -9,19 +9,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const providerId =
-    request.nextUrl.searchParams.get("providerId") ||
-    request.nextUrl.searchParams.get("expertId");
-
   const parsed = AvailabilityQuerySchema.safeParse({
-    providerId,
+    providerId: request.nextUrl.searchParams.get("providerId"),
     date: request.nextUrl.searchParams.get("date"),
   });
   if (!parsed.success) {
     return NextResponse.json({ error: "A valid person and date are required." }, { status: 400 });
   }
 
-  const id = parsed.data.providerId || parsed.data.expertId!;
   const start = new Date(`${parsed.data.date}T00:00:00.000Z`);
   if (Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== parsed.data.date) {
     return NextResponse.json({ error: "Choose a valid date." }, { status: 400 });
@@ -31,7 +26,7 @@ export async function GET(request: NextRequest) {
 
   const slots = await prisma.bookingSlot.findMany({
     where: {
-      providerId: id,
+      providerId: parsed.data.providerId,
       scheduledAt: { gte: start, lt: end },
     },
     select: { scheduledAt: true },

@@ -38,12 +38,8 @@ export async function updateProviderPricingAction(pricePerSession: number) {
   }
 }
 
-/** @deprecated Use updateProviderPricingAction */
-export const updateExpertPricingAction = updateProviderPricingAction;
-
 export async function createBookingAction(input: {
-  providerId?: string;
-  expertId?: string;
+  providerId: string;
   topic: string;
   scheduledAt: string;
 }) {
@@ -55,9 +51,8 @@ export async function createBookingAction(input: {
     return { error: "Enable the Member capability to book meetings." };
   }
 
-  const providerId = input.providerId || input.expertId || "";
   const parsed = CreateBookingSchema.safeParse({
-    providerId,
+    providerId: input.providerId,
     topic: input.topic,
     scheduledAt: input.scheduledAt,
   });

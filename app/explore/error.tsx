@@ -23,7 +23,7 @@ export default function ExploreError({
         Something went wrong!
       </h1>
       <p className="text-xl font-bold text-zinc-700 dark:text-zinc-305 leading-relaxed">
-        We encountered an error while searching for experts. Please check your internet connection and try again.
+        We encountered an error while searching for people. Please check your internet connection and try again.
       </p>
       <div className="flex flex-col sm:flex-row gap-4 w-full">
         <Button onClick={() => reset()} variant="primary" size="lg" className="w-full">

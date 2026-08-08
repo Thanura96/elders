@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { Bell, Video, MessageSquare, Phone, CalendarDays, CreditCard, Flag } from "lucide-react";
+import { Bell, CalendarDays, CreditCard, Flag } from "lucide-react";
 import { markNotificationReadAction } from "@/app/actions/notification";
 
 interface NotificationItem {
@@ -20,9 +20,8 @@ interface NotificationListProps {
 }
 
 const typeIcons: Record<string, React.ReactNode> = {
-  SESSION_INVITE: <Video className="w-6 h-6" aria-hidden="true" />,
-  SESSION_STARTED: <Phone className="w-6 h-6" aria-hidden="true" />,
-  NEW_MESSAGE: <MessageSquare className="w-6 h-6" aria-hidden="true" />,
+  SESSION_INVITE: <CalendarDays className="w-6 h-6" aria-hidden="true" />,
+  SESSION_STARTED: <CalendarDays className="w-6 h-6" aria-hidden="true" />,
   SESSION_ENDED: <Bell className="w-6 h-6" aria-hidden="true" />,
   BOOKING_REQUEST: <CalendarDays className="w-6 h-6" aria-hidden="true" />,
   BOOKING_CONFIRMED: <CalendarDays className="w-6 h-6" aria-hidden="true" />,

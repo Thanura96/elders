@@ -27,9 +27,9 @@ export default function BookingActionButtons({
     try {
       const result = await completeBookingAction(sessionId);
       if (result.error) toast(result.error, "error");
-      else toast("Session completed and expert payment released.");
+      else toast("Meeting completed and provider payment released.");
     } catch {
-      toast("We could not complete the session.", "error");
+      toast("We could not complete the meeting.", "error");
     } finally {
       setPending(null);
     }

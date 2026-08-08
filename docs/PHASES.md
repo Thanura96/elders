@@ -1,8 +1,12 @@
 # Elders Connect — Progress Documentation (Phase 1 & Phase 2)
 
-**Project:** Elders Connect  
+> **Historical archive.** The live product is now **Connected** (Member / Provider, in-person meetings).
+> See [CONNECTED_MIGRATION.md](./CONNECTED_MIGRATION.md) and [RUNNING_THE_APP.md](./RUNNING_THE_APP.md) for current terminology and setup.
+> This file documents the earlier Elders Connect phases and still mentions LiveKit/Socket.IO/Expert language for history only.
+
+**Project:** Elders Connect (legacy name)  
 **Goal:** Help isolated elders connect with experts or like-minded people to discuss favorite topics  
-**Status:** Phase 1 complete · Phase 2 complete · Phases 3–4 remaining  
+**Status:** Superseded by Connected migration  
 
 ---
 
