@@ -21,13 +21,13 @@ export default function NotificationBell() {
   return (
     <Link
       href="/notifications"
-      className="relative flex items-center gap-2 text-lg font-bold hover:text-amber-300 p-2 rounded-lg hover:bg-blue-800 transition-colors focus:outline-none focus:ring-4 focus:ring-amber-400"
+      className="relative inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-[#e5f1ef] hover:text-[#174b51] focus:outline-none focus:ring-2 focus:ring-[#c66d3d]"
       aria-label={`Notifications${count > 0 ? `, ${count} unread` : ""}`}
     >
-      <Bell className="w-6 h-6" aria-hidden="true" />
-      <span className="hidden sm:inline">Alerts</span>
+      <Bell className="h-5 w-5" aria-hidden="true" />
+      <span className="hidden xl:inline">Notifications</span>
       {count > 0 && (
-        <span className="absolute -top-1 -right-1 sm:static sm:ml-0 min-w-[22px] h-[22px] flex items-center justify-center bg-red-600 text-white text-xs font-black rounded-full px-1.5">
+        <span className="absolute -right-1 -top-1 flex h-[20px] min-w-[20px] items-center justify-center rounded-full bg-[#c66d3d] px-1 text-[11px] font-extrabold text-white xl:static xl:ml-0">
           {count > 9 ? "9+" : count}
         </span>
       )}

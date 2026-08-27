@@ -14,7 +14,11 @@ import { COMMON_LANGUAGES } from "@/constants/topics";
 import { isProvider } from "@/lib/capabilities";
 
 interface OnboardingFormProps {
-  user: any;
+  user: {
+    name?: string | null;
+    role?: "MEMBER" | "PROVIDER" | "ADMIN";
+    capabilities?: string[];
+  };
 }
 
 export default function OnboardingForm({ user }: OnboardingFormProps) {
@@ -37,10 +41,21 @@ export default function OnboardingForm({ user }: OnboardingFormProps) {
       location: "",
       availabilityNote: "",
       image: "",
+      contactPhone: "",
+      contactWhatsApp: "",
     },
   });
 
-  const onSubmit = async (data: any) => {
+  const onSubmit = async (data: {
+    bio: string;
+    topics: string[];
+    languages?: string[];
+    location?: string;
+    availabilityNote?: string;
+    image?: string;
+    contactPhone: string;
+    contactWhatsApp?: string;
+  }) => {
     setLoading(true);
     const formData = new FormData();
     formData.append("bio", data.bio);
@@ -49,6 +64,8 @@ export default function OnboardingForm({ user }: OnboardingFormProps) {
     formData.append("location", data.location || "");
     formData.append("availabilityNote", data.availabilityNote || "");
     formData.append("image", data.image || "");
+    formData.append("contactPhone", data.contactPhone);
+    formData.append("contactWhatsApp", data.contactWhatsApp || "");
 
     try {
       const result = await updateOnboardingAction(formData);
@@ -150,6 +167,50 @@ export default function OnboardingForm({ user }: OnboardingFormProps) {
           />
         </div>
       )}
+
+      <div className="p-5 rounded-2xl border-2 border-blue-200 bg-blue-50 flex flex-col gap-4">
+        <div>
+          <h2 className="text-xl font-black text-blue-950">Private meeting contact</h2>
+          <p className="text-base font-semibold text-blue-900 mt-1">
+            Shared only with your booking partner after payment is confirmed. Never shown on
+            Discover People or public profiles.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="contactPhone" className="text-lg font-bold text-blue-950">
+            Mobile phone (required)
+          </label>
+          <input
+            id="contactPhone"
+            type="tel"
+            autoComplete="tel"
+            placeholder="+94771234567"
+            disabled={loading}
+            className={`w-full rounded-xl border-3 bg-white px-4 py-3.5 text-lg font-semibold min-h-[56px] focus:outline-none focus:ring-4 focus:ring-amber-500/80 ${
+              errors.contactPhone ? "border-red-600" : "border-zinc-400"
+            }`}
+            {...register("contactPhone")}
+          />
+          {errors.contactPhone && (
+            <span className="text-base font-bold text-red-700" role="alert">
+              {errors.contactPhone.message as string}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="contactWhatsApp" className="text-lg font-bold text-blue-950">
+            WhatsApp (optional)
+          </label>
+          <input
+            id="contactWhatsApp"
+            type="tel"
+            placeholder="+94771234567"
+            disabled={loading}
+            className="w-full rounded-xl border-3 border-zinc-400 bg-white px-4 py-3.5 text-lg font-semibold min-h-[56px] focus:outline-none focus:ring-4 focus:ring-amber-500/80"
+            {...register("contactWhatsApp")}
+          />
+        </div>
+      </div>
 
       <div className="flex flex-col gap-2 p-5 rounded-2xl border-2 border-zinc-200 bg-zinc-50">
         <span className="text-lg font-bold">Profile photo</span>

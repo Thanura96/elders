@@ -1,5 +1,5 @@
 import Button from "@/components/ui/button";
-import { formatCurrency } from "@/lib/stripe";
+import { formatCurrency } from "@/lib/money";
 
 interface BookSessionButtonProps {
   providerId: string;

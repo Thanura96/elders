@@ -1,16 +1,15 @@
 # Running Connected
 
-This guide starts the Connected application locally (Next.js, MongoDB Atlas, Stripe).
+This guide starts the Connected application locally (Next.js, MongoDB Atlas, PayHere).
 
-> Connected uses **Next.js 16**. Start with `npm run dev`. LiveKit and Socket.IO are **not** part of this product.
+> Connected uses **Next.js 16**. Start with `npm run dev`. LiveKit, Socket.IO, and Stripe are **not** part of this product.
 
 ## 1. Prerequisites
 
 - Node.js **20 LTS** or newer
 - npm
 - A MongoDB Atlas cluster
-- A Stripe account in **test mode** (for bookings/payouts)
-- Optional: Stripe CLI for local webhooks
+- A PayHere merchant account (**sandbox** for local testing)
 - Optional: Vercel Blob for profile image uploads
 
 ```bash
@@ -21,7 +20,7 @@ npm --version
 ## 2. Install
 
 ```bash
-npm install --legacy-peer-deps
+npm install
 ```
 
 ## 3. Environment
@@ -36,15 +35,19 @@ Minimum:
 DATABASE_URL="mongodb+srv://..."
 AUTH_SECRET="..."
 NEXT_PUBLIC_APP_URL="http://localhost:3000"
+PAYMENT_PROVIDER="PAYHERE"
+BOOKING_CURRENCY="lkr"
+PLATFORM_FEE_BPS="1000"
+PAYHERE_MODE="sandbox"
+PAYHERE_MERCHANT_ID="..."
+PAYHERE_MERCHANT_SECRET="..."
 ```
 
-Stripe (bookings):
+PayHere notify URL (configure in PayHere dashboard / checkout payload):
 
-```env
-STRIPE_SECRET_KEY="sk_test_..."
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_test_..."
-STRIPE_WEBHOOK_SECRET="whsec_..."
-```
+`https://YOUR_PUBLIC_HOST/api/webhooks/payhere`
+
+For local notify testing, expose the app with a tunnel (ngrok, Cloudflare Tunnel, etc.) and set `NEXT_PUBLIC_APP_URL` to that HTTPS URL.
 
 Optional uploads:
 
@@ -75,17 +78,12 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-Stripe webhooks (second terminal):
-
-```bash
-stripe listen --forward-to localhost:3000/api/webhooks/stripe
-```
-
 ## 6. First-use flow
 
-1. Sign up as a **Provider** (offer knowledge) → onboarding → set price + Stripe Connect on dashboard.
-2. Sign up as a **Member** (discover people) in another browser → onboarding.
-3. Member opens **Discover People**, chooses someone, **Book a Meeting**, pays with test card `4242 4242 4242 4242`.
+1. Sign up as a **Provider** → onboarding → set meeting price (LKR) on dashboard + availability.
+2. Sign up as a **Member** in another browser → onboarding (add phone).
+3. Member opens **Discover People**, chooses someone, **Book a Meeting**, pays via PayHere.
+4. After the meeting is completed, an **Admin** marks the provider payout as paid under **Admin → Payouts**.
 
 ## 7. Admin
 
@@ -101,6 +99,7 @@ Sign out and back in.
 npx prisma validate
 npm run lint
 npm run build
+npm test
 curl http://localhost:3000/api/health
 ```
 
@@ -110,9 +109,9 @@ curl http://localhost:3000/api/health
 | --- | --- |
 | DB / login fails | Check `DATABASE_URL` and Atlas IP allowlist; rerun `npx prisma db push`. |
 | Env ignored | Restart `npm run dev` after editing `.env`. |
-| Stripe payments fail | Use test keys and keep `stripe listen` running. |
-| Peer dependency install error | Use `npm install --legacy-peer-deps`. |
+| PayHere payments fail | Confirm sandbox merchant id/secret, LKR currency, and a publicly reachable notify URL. |
+| Booking blocked | Provider needs a price ≥ LKR 100 and payments must be configured. |
 
 ## Production
 
-See [DEPLOYMENT.md](./DEPLOYMENT.md), [PRODUCTION_CHECKLIST.md](./PRODUCTION_CHECKLIST.md), and [CONNECTED_MIGRATION.md](./CONNECTED_MIGRATION.md).
+See [DEPLOYMENT.md](./DEPLOYMENT.md), [PRODUCTION_CHECKLIST.md](./PRODUCTION_CHECKLIST.md), and [PHASE3_PAYMENTS_REPORT.md](./PHASE3_PAYMENTS_REPORT.md).

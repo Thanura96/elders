@@ -8,6 +8,8 @@ import { Suspense } from "react";
 import { sortByMatchScore } from "@/lib/matching";
 import { hasCapability } from "@/lib/capabilities";
 import { getAverageRatings } from "@/lib/reviews";
+import { getDiscoveryExclusionIds } from "@/lib/blocking";
+import { PUBLIC_PROFILE_SELECT } from "@/lib/privacy";
 
 interface ExplorePageProps {
   searchParams: Promise<{
@@ -16,6 +18,9 @@ interface ExplorePageProps {
     language?: string;
     maxPrice?: string;
     sort?: string;
+    q?: string;
+    availability?: string;
+    minRating?: string;
   }>;
 }
 
@@ -31,13 +36,18 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
   const language = params.language?.trim() || undefined;
   const maxPrice = params.maxPrice ? Number(params.maxPrice) : undefined;
   const sort = params.sort || "relevance";
+  const query = params.q?.trim().toLocaleLowerCase() || "";
+  const availability = params.availability || "";
+  const minRating = params.minRating ? Number(params.minRating) : 0;
 
   const canBook = hasCapability(session.user, "MEMBER") || session.user.role === "ADMIN";
+  const excluded = await getDiscoveryExclusionIds(session.user.id!);
 
   const providers = await prisma.user.findMany({
     where: {
       accountStatus: "ACTIVE",
       bio: { not: null },
+      id: { notIn: [session.user.id!, ...excluded] },
       OR: [{ role: "PROVIDER" }, { capabilities: { has: "PROVIDER" } }],
       ...(activeTopic ? { topics: { has: activeTopic } } : {}),
       ...(location
@@ -48,10 +58,20 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
         ? { pricePerSession: { lte: maxPrice } }
         : {}),
     },
+    select: PUBLIC_PROFILE_SELECT,
     orderBy: { createdAt: "desc" },
   });
 
   const ratings = await getAverageRatings(providers.map((p) => p.id));
+
+  const availableProviderIds = availability === "available"
+    ? new Set(
+        (await prisma.providerAvailability.findMany({
+          where: { providerId: { in: providers.map((provider) => provider.id) }, active: true },
+          select: { providerId: true },
+        })).map((row) => row.providerId)
+      )
+    : null;
 
   const completedCounts = await prisma.session.groupBy({
     by: ["providerId"],
@@ -80,6 +100,22 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
     }
   );
 
+  if (query) {
+    ranked = ranked.filter((person) =>
+      [person.name, person.bio, person.location, ...person.topics, ...person.languages]
+        .filter((value): value is string => Boolean(value))
+        .some((value) => value.toLocaleLowerCase().includes(query))
+    );
+  }
+
+  if (availableProviderIds) {
+    ranked = ranked.filter((person) => availableProviderIds.has(person.id));
+  }
+
+  if (minRating > 0 && !Number.isNaN(minRating)) {
+    ranked = ranked.filter((person) => (person.averageRating ?? 0) >= minRating);
+  }
+
   if (sort === "rating") {
     ranked = [...ranked].sort(
       (a, b) => (b.averageRating ?? 0) - (a.averageRating ?? 0)
@@ -91,21 +127,25 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
   }
 
   return (
-    <main className="flex-1 max-w-5xl w-full mx-auto px-6 py-10 flex flex-col gap-8">
-      <div className="flex flex-col gap-2 text-left">
-        <h1 className="text-4xl sm:text-5xl font-black text-blue-900 dark:text-blue-400">
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-5 py-10 sm:px-6 sm:py-14">
+      <div className="flex flex-col gap-3 text-left">
+        <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#c66d3d]">Find your next conversation</p>
+        <h1 className="text-4xl font-extrabold tracking-tight text-zinc-900 sm:text-5xl">
           Discover People
         </h1>
-        <p className="text-xl font-bold text-zinc-600 dark:text-zinc-400">
-          Find someone to meet around shared interests — history, gardening, chess, books, and more.
+        <p className="max-w-2xl text-lg leading-7 text-zinc-600 sm:text-xl">
+          Find someone to meet around shared interests. Profiles show only the details that help you choose; private contact information stays protected.
         </p>
       </div>
 
-      <Suspense fallback={<div className="h-16 bg-zinc-200 dark:bg-zinc-800 animate-pulse rounded-full" />}>
+      <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-stone-200" />}>
         <ExploreFilters />
       </Suspense>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-2">
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm font-semibold text-zinc-600" aria-live="polite">{ranked.length} {ranked.length === 1 ? "person" : "people"} found</p>
+      </div>
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
         {ranked.map((person) => (
           <PersonCard
             key={person.id}

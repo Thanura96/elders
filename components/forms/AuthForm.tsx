@@ -14,6 +14,12 @@ interface AuthFormProps {
   mode: "login" | "signup";
 }
 
+type AuthFormValues = {
+  name?: string;
+  email: string;
+  password: string;
+};
+
 export const AuthForm: React.FC<AuthFormProps> = ({ mode }) => {
   const router = useRouter();
   const { toast } = useToast();
@@ -25,15 +31,16 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode }) => {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<any>({
-    resolver: zodResolver(mode === "signup" ? SignUpFormSchema : LoginSchema),
+  } = useForm<AuthFormValues>({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    resolver: zodResolver(mode === "signup" ? SignUpFormSchema : LoginSchema) as any,
     defaultValues:
       mode === "signup"
         ? { name: "", email: "", password: "" }
         : { email: "", password: "" },
   });
 
-  const onSubmit = async (data: any) => {
+  const onSubmit = async (data: AuthFormValues) => {
     if (mode === "signup" && !wantsMember && !wantsProvider) {
       toast("Choose at least one: discover people, or offer your knowledge.", "error");
       return;
@@ -44,7 +51,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode }) => {
     formData.append("password", data.password);
 
     if (mode === "signup") {
-      formData.append("name", data.name);
+      formData.append("name", data.name ?? "");
       formData.append("wantsMember", String(wantsMember));
       formData.append("wantsProvider", String(wantsProvider));
     }
@@ -144,12 +151,6 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode }) => {
               </span>
             </button>
           </div>
-          {errors.wantsMember && (
-            <span className="text-base font-bold text-red-700" role="alert">
-              {(errors.wantsMember.message as string) ||
-                "Choose at least one option."}
-            </span>
-          )}
         </div>
       )}
 

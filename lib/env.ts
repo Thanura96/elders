@@ -2,9 +2,8 @@ const requiredProductionVariables = [
   "DATABASE_URL",
   "AUTH_SECRET",
   "NEXT_PUBLIC_APP_URL",
-  "STRIPE_SECRET_KEY",
-  "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
-  "STRIPE_WEBHOOK_SECRET",
+  "PAYHERE_MERCHANT_ID",
+  "PAYHERE_MERCHANT_SECRET",
 ] as const;
 
 export function missingProductionEnvironmentVariables() {

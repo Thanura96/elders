@@ -46,9 +46,10 @@ export default function NotificationList({ notifications }: NotificationListProp
 
   if (notifications.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-4 p-12 text-center">
-        <Bell className="w-16 h-16 text-zinc-300" aria-hidden="true" />
-        <p className="text-xl font-bold text-zinc-500">No notifications yet.</p>
+      <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center">
+        <Bell className="h-12 w-12 text-zinc-300" aria-hidden="true" />
+        <p className="text-lg font-extrabold text-zinc-900">No notifications yet.</p>
+        <p className="text-base text-zinc-600">We&apos;ll let you know when there&apos;s an update about your meetings.</p>
       </div>
     );
   }
@@ -58,33 +59,33 @@ export default function NotificationList({ notifications }: NotificationListProp
       {notifications.map((n) => {
         const content = (
           <div
-            className={`flex items-start gap-4 p-5 rounded-2xl border-3 transition-colors ${
+            className={`flex items-start gap-4 rounded-2xl border p-5 transition-colors ${
               n.read
-                ? "bg-white border-zinc-200 dark:bg-zinc-900 dark:border-zinc-800"
-                : "bg-blue-50 border-blue-300 dark:bg-blue-950/30 dark:border-blue-700"
+                ? "bg-white border-stone-200"
+                : "border-[#c8dfdc] bg-[#e5f1ef]"
             }`}
           >
             <div
               className={`shrink-0 w-12 h-12 rounded-xl flex items-center justify-center ${
                 n.read
-                  ? "bg-zinc-100 text-zinc-600"
-                  : "bg-blue-700 text-white"
+                  ? "bg-stone-100 text-zinc-600"
+                  : "bg-[#1d5c63] text-white"
               }`}
             >
               {typeIcons[n.type] || <Bell className="w-6 h-6" />}
             </div>
             <div className="flex-1 text-left">
-              <h3 className="text-lg font-black text-zinc-950 dark:text-zinc-50">
+              <h3 className="text-lg font-extrabold text-zinc-900">
                 {n.title}
                 {!n.read && (
-                  <span className="ml-2 inline-block w-2.5 h-2.5 bg-blue-600 rounded-full" aria-label="Unread" />
+                  <span className="ml-2 inline-block h-2.5 w-2.5 rounded-full bg-[#c66d3d]" aria-label="Unread" />
                 )}
               </h3>
-              <p className="text-base font-semibold text-zinc-700 dark:text-zinc-300 mt-1">
+              <p className="mt-1 text-base leading-6 text-zinc-700">
                 {n.body}
               </p>
               <time
-                className="text-sm font-bold text-zinc-400 mt-2 block"
+                className="mt-2 block text-sm font-medium text-zinc-500"
                 dateTime={n.createdAt.toISOString()}
               >
                 {new Date(n.createdAt).toLocaleString()}
@@ -99,7 +100,7 @@ export default function NotificationList({ notifications }: NotificationListProp
               <Link
                 href={adminNotificationTypes.has(n.type) ? "/admin/reports" : bookingNotificationTypes.has(n.type) ? "/bookings" : `/payments/${n.sessionId}`}
                 onClick={() => handleClick(n.id)}
-                className="block focus:outline-none focus:ring-4 focus:ring-amber-500/80 rounded-2xl"
+                className="block rounded-2xl focus:outline-none focus:ring-4 focus:ring-[#c66d3d]/30"
               >
                 {content}
               </Link>

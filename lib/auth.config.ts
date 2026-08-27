@@ -1,34 +1,52 @@
 import type { NextAuthConfig } from "next-auth";
+import type { AccountStatus, Role } from "@prisma/client";
+
+type JwtUserFields = {
+  id?: string;
+  role?: Role;
+  capabilities?: string[];
+  topics?: string[];
+  bio?: string | null;
+  accountStatus?: AccountStatus;
+};
 
 export const authConfig = {
-  providers: [], // Providers list is empty here; we'll add the Credentials provider in auth.ts
+  providers: [],
   callbacks: {
     async jwt({ token, user, trigger, session }) {
       if (user) {
-        token.id = user.id as string;
-        token.role = (user as any).role;
-        token.capabilities = (user as any).capabilities || [];
-        token.topics = (user as any).topics || [];
-        token.bio = (user as any).bio || "";
-        token.accountStatus = (user as any).accountStatus || "ACTIVE";
+        const u = user as JwtUserFields;
+        token.id = u.id as string;
+        token.role = u.role;
+        token.capabilities = u.capabilities || [];
+        token.topics = u.topics || [];
+        token.bio = u.bio || "";
+        token.accountStatus = u.accountStatus || "ACTIVE";
       }
       if (trigger === "update" && session) {
-        if (session.name) token.name = session.name;
-        if (session.bio !== undefined) token.bio = session.bio;
-        if (session.topics !== undefined) token.topics = session.topics;
-        if (session.image !== undefined) token.image = session.image;
-        if (session.capabilities !== undefined) token.capabilities = session.capabilities;
+        const s = session as {
+          name?: string;
+          bio?: string;
+          topics?: string[];
+          image?: string;
+          capabilities?: string[];
+        };
+        if (s.name) token.name = s.name;
+        if (s.bio !== undefined) token.bio = s.bio;
+        if (s.topics !== undefined) token.topics = s.topics;
+        if (s.image !== undefined) token.image = s.image;
+        if (s.capabilities !== undefined) token.capabilities = s.capabilities;
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
-        (session.user as any).id = token.id;
-        (session.user as any).role = token.role;
-        (session.user as any).capabilities = token.capabilities || [];
-        (session.user as any).topics = token.topics;
-        (session.user as any).bio = token.bio;
-        (session.user as any).accountStatus = token.accountStatus;
+        session.user.id = token.id as string;
+        session.user.role = token.role as Role;
+        session.user.capabilities = (token.capabilities as string[]) || [];
+        session.user.topics = token.topics as string[];
+        session.user.bio = token.bio as string;
+        session.user.accountStatus = token.accountStatus as AccountStatus;
       }
       return session;
     },

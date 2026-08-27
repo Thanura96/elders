@@ -1,6 +1,7 @@
-import React from "react";
 import Image from "next/image";
+import { CalendarCheck2, Languages, MapPin, Star } from "lucide-react";
 import Button from "@/components/ui/button";
+import { formatCents, BOOKING_CURRENCY } from "@/lib/money";
 
 export interface PersonCardProps {
   id: string;
@@ -17,7 +18,7 @@ export interface PersonCardProps {
   showBookButton?: boolean;
 }
 
-export const PersonCard: React.FC<PersonCardProps> = ({
+export default function PersonCard({
   id,
   name,
   bio,
@@ -30,107 +31,51 @@ export const PersonCard: React.FC<PersonCardProps> = ({
   matchScore,
   availabilityNote,
   showBookButton = false,
-}) => {
-  const initials = name
-    .split(" ")
-    .map((n) => n[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+}: PersonCardProps) {
+  const initials = name.split(" ").map((word) => word[0]).slice(0, 2).join("").toUpperCase();
+  const shownTopics = topics.slice(0, 4);
 
   return (
-    <div className="flex flex-col gap-4 p-6 rounded-2xl border-3 border-zinc-300 bg-white dark:bg-zinc-900 dark:border-zinc-700 shadow-sm hover:shadow-md transition-shadow">
-      <div className="flex items-center gap-4">
+    <article className="group flex h-full flex-col rounded-2xl border border-stone-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+      <div className="flex items-start gap-4">
         {image ? (
-          <Image
-            src={image}
-            alt={`${name}'s profile picture`}
-            width={64}
-            height={64}
-            className="rounded-full object-cover border-2 border-blue-800"
-          />
+          <Image src={image} alt={`${name}'s profile picture`} width={64} height={64} className="h-16 w-16 rounded-xl border border-stone-200 object-cover" />
         ) : (
-          <div
-            className="w-16 h-16 rounded-full bg-blue-100 border-3 border-blue-800 text-blue-900 font-bold flex items-center justify-center text-xl dark:bg-blue-950 dark:border-blue-500 dark:text-blue-100"
-            aria-hidden="true"
-          >
-            {initials}
-          </div>
+          <div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-[#e5f1ef] text-lg font-extrabold text-[#174b51]" aria-hidden="true">{initials}</div>
         )}
-        <div className="min-w-0">
-          <h3 className="text-2xl font-bold text-zinc-950 dark:text-zinc-50 leading-tight truncate">
-            {name}
-          </h3>
-          <div className="flex flex-wrap gap-2 mt-1">
-            {location && (
-              <span className="text-sm font-bold text-zinc-600 dark:text-zinc-400">
-                {location}
-              </span>
-            )}
-            {typeof averageRating === "number" && (
-              <span className="text-sm font-extrabold text-amber-800">
-                ★ {averageRating.toFixed(1)}
-              </span>
-            )}
-            {typeof matchScore === "number" && (
-              <span className="text-sm font-bold text-blue-800">
-                Match {matchScore}%
-              </span>
-            )}
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-xl font-bold tracking-tight text-zinc-900">{name}</h3>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-zinc-600">
+            {location && <span className="inline-flex items-center gap-1"><MapPin className="h-4 w-4 text-[#c66d3d]" aria-hidden="true" />{location}</span>}
+            {typeof averageRating === "number" && <span className="inline-flex items-center gap-1 text-zinc-800"><Star className="h-4 w-4 fill-[#c66d3d] text-[#c66d3d]" aria-hidden="true" />{averageRating.toFixed(1)}</span>}
           </div>
         </div>
       </div>
 
-      <p className="text-lg text-zinc-800 dark:text-zinc-300 leading-relaxed font-medium line-clamp-3">
-        {bio || "This person has not written a biography yet."}
-      </p>
+      <p className="mt-5 line-clamp-3 text-base leading-6 text-zinc-700">{bio || "Looking to share time around the things they enjoy."}</p>
 
-      <div className="flex flex-col gap-2">
-        <span className="text-sm font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-          Interests
-        </span>
-        <div className="flex flex-wrap gap-2">
-          {topics.map((topic) => (
-            <span
-              key={topic}
-              className="bg-amber-100 text-amber-950 border-2 border-amber-700 font-extrabold text-base px-3.5 py-1 rounded-full dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-600"
-            >
-              {topic}
-            </span>
-          ))}
+      <div className="mt-5 flex flex-wrap gap-2" aria-label={`${name}'s interests`}>
+        {shownTopics.map((topic) => <span key={topic} className="rounded-full bg-[#e5f1ef] px-3 py-1 text-sm font-semibold text-[#174b51]">{topic}</span>)}
+        {topics.length > shownTopics.length && <span className="rounded-full bg-stone-100 px-3 py-1 text-sm font-semibold text-zinc-600">+{topics.length - shownTopics.length}</span>}
+      </div>
+
+      <div className="mt-5 space-y-2 border-t border-stone-200 pt-4 text-sm text-zinc-600">
+        {languages.length > 0 && <p className="flex items-center gap-2"><Languages className="h-4 w-4 shrink-0 text-[#1d5c63]" aria-hidden="true" /><span><span className="font-semibold text-zinc-800">Languages:</span> {languages.join(", ")}</span></p>}
+        {availabilityNote && <p className="flex items-center gap-2"><CalendarCheck2 className="h-4 w-4 shrink-0 text-[#1d5c63]" aria-hidden="true" /><span>{availabilityNote}</span></p>}
+      </div>
+
+      <div className="mt-auto flex items-end justify-between gap-3 pt-5">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wide text-zinc-500">Starting at</p>
+          <p className="mt-0.5 text-lg font-extrabold text-zinc-900">{typeof pricePerSession === "number" && pricePerSession > 0 ? formatCents(Math.round(pricePerSession * 100), BOOKING_CURRENCY) : "Ask provider"}</p>
         </div>
+        {typeof matchScore === "number" && <span className="rounded-full bg-[#fff0e8] px-2.5 py-1 text-xs font-bold text-[#924620]">{matchScore}% match</span>}
       </div>
 
-      {languages.length > 0 && (
-        <p className="text-base font-semibold text-zinc-600">
-          Languages: {languages.join(", ")}
-        </p>
-      )}
-
-      {availabilityNote && (
-        <p className="text-base font-semibold text-zinc-600">
-          Availability: {availabilityNote}
-        </p>
-      )}
-
-      {typeof pricePerSession === "number" && pricePerSession > 0 && (
-        <p className="text-lg font-black text-blue-900 dark:text-blue-300">
-          From ${pricePerSession.toFixed(2)} / meeting
-        </p>
-      )}
-
-      <div className="flex flex-col sm:flex-row gap-3 mt-2 pt-4 border-t-2 border-zinc-200 dark:border-zinc-700">
-        <Button href={`/people/${id}`} variant="outline" size="lg" className="w-full">
-          View Profile
-        </Button>
-        {showBookButton && (
-          <Button href={`/bookings/${id}`} variant="primary" size="lg" className="w-full">
-            Book a Meeting
-          </Button>
-        )}
+      <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <Button href={`/people/${id}`} variant={showBookButton ? "outline" : "primary"} size="md" className="w-full">View Profile</Button>
+        {showBookButton && <Button href={`/bookings/${id}`} size="md" className="w-full">Book a Meeting</Button>}
       </div>
-    </div>
+    </article>
   );
-};
-
-export default PersonCard;
+}

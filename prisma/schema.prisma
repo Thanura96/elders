@@ -39,10 +39,19 @@ model User {
   location                 String?
   availabilityNote         String?
   image                    String?
-  // Unique when set is enforced by scripts/ensure-indexes.ts (partial unique).
+  /// Private — only revealed on Meeting Details after confirmation.
+  contactPhone             String?
+  /// Private WhatsApp / messaging handle — Meeting Details only.
+  contactWhatsApp          String?
+  /// Legacy Stripe Connect fields — retained for Mongo compatibility; unused by PayHere flow.
   stripeAccountId          String?
+  /// Legacy Stripe Connect onboarding flag — unused after Phase 3.
   stripeOnboardingComplete Boolean       @default(false)
+  /// Preferred price in major currency units (legacy). Prefer priceCents when set.
   pricePerSession          Float?
+  /// Integer minor units (cents). Source of truth for new bookings.
+  priceCents               Int?
+  timezone                 String        @default("UTC")
   createdAt                DateTime      @default(now())
   updatedAt                DateTime      @updatedAt
 
@@ -63,11 +72,18 @@ model Topic {
   @@index([active, name])
 }
 
+/// Booking / meeting lifecycle. Legacy values PENDING/ACTIVE/ENDED kept for existing docs.
 enum SessionStatus {
   PENDING
+  PENDING_PAYMENT
+  PAID
   CONFIRMED
-  COMPLETED
   CANCELLED
+  COMPLETED
+  REFUND_PENDING
+  REFUNDED
+  NO_SHOW
+  DISPUTED
   ACTIVE
   ENDED
 }
@@ -84,6 +100,10 @@ enum NotificationType {
   BOOKING_CONFIRMED
   BOOKING_CANCELLED
   PAYMENT_RELEASED
+  PAYMENT_SUCCESSFUL
+  REFUND_PROCESSED
+  MEETING_REMINDER
+  STRIPE_ONBOARDING
   REPORT_SUBMITTED
   REPORT_RESOLVED
 }
@@ -94,34 +114,87 @@ enum ReportStatus {
   DISMISSED
 }
 
+enum ReportTargetType {
+  USER
+  BOOKING
+  BEHAVIOR
+  PAYMENT
+}
+
+/// Payment lifecycle. AUTHORIZED/RELEASED kept for authorize-then-capture flow.
 enum PaymentStatus {
   NOT_REQUIRED
   PENDING
+  PAID
   AUTHORIZED
   RELEASED
   FAILED
   REFUNDED
+  PARTIALLY_REFUNDED
 }
 
+enum PaymentProvider {
+  PAYHERE
+  WEBXPAY
+  GENIE
+  MANUAL
+}
+
+enum ProviderPayoutStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum PaymentTransactionStatus {
+  PENDING
+  REQUIRES_CAPTURE
+  SUCCEEDED
+  FAILED
+  CANCELED
+  REFUND_PENDING
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+/// Session is the booking record (Mongo collection preserved).
 model Session {
   id                    String        @id @default(auto()) @map("_id") @db.ObjectId
   /// Mapped to legacy elderId column to preserve existing documents.
   memberId              String        @map("elderId") @db.ObjectId
   /// Mapped to legacy expertId column to preserve existing documents.
   providerId            String        @map("expertId") @db.ObjectId
-  /// Reuses legacy livekitRoom unique field as a meeting reference code.
+  /// Human booking reference (e.g. CON-2026-A7B92X). Reuses legacy livekitRoom unique field.
   meetingRef            String        @unique @map("livekitRoom")
-  status                SessionStatus @default(PENDING)
+  status                SessionStatus @default(PENDING_PAYMENT)
   type                  SessionType   @default(MEETING)
   topic                 String?
+  topicId               String?       @db.ObjectId
+  /// Legacy float price (major units). Prefer totalAmountCents.
   price                 Float?
+  priceCents            Int?
+  platformFeeCents      Int?
+  providerEarningsCents Int?
+  totalAmountCents      Int?
+  currency              String        @default("lkr")
   scheduledAt           DateTime?
-  /// Shared after payment confirmation (venue / meetup details). Private until then.
+  endsAt                DateTime?
+  durationMinutes       Int?
+  meetingLocationId     String?       @db.ObjectId
+  /// Shared after payment confirmation (venue notes / meetup instructions). Private until then.
   meetingDetails        String?
+  /// Legacy Stripe PaymentIntent id — retained for historical documents.
   stripePaymentIntentId String?       @unique
-  paymentStatus         PaymentStatus @default(NOT_REQUIRED)
+  /// Active payment gateway for this booking (PayHere by default).
+  paymentProvider       PaymentProvider?
+  /// Merchant order id sent to the gateway (idempotent checkout key).
+  paymentOrderId        String?       @unique
+  /// Gateway payment id after successful charge (e.g. PayHere payment_id).
+  paymentExternalId     String?
+  paymentStatus         PaymentStatus @default(PENDING)
   paymentAuthorizedAt   DateTime?
   paymentReleasedAt     DateTime?
+  confirmedAt           DateTime?
   completedAt           DateTime?
   cancelledAt           DateTime?
   createdAt             DateTime      @default(now())
@@ -132,45 +205,59 @@ model Session {
   @@index([providerId, scheduledAt])
   @@index([status, scheduledAt])
   @@index([paymentStatus, createdAt])
+  @@index([meetingLocationId])
 }
 
 model Review {
   id         String   @id @default(auto()) @map("_id") @db.ObjectId
-  sessionId  String   @unique @db.ObjectId
+  sessionId  String   @db.ObjectId
+  /// Legacy participant fields (kept for existing documents).
   memberId   String   @map("elderId") @db.ObjectId
   providerId String   @map("expertId") @db.ObjectId
+  reviewerId String   @db.ObjectId
+  revieweeId String   @db.ObjectId
   rating     Int
   comment    String?
   createdAt  DateTime @default(now())
 
+  @@unique([sessionId, reviewerId])
   @@index([providerId, createdAt])
   @@index([memberId, createdAt])
+  @@index([revieweeId, createdAt])
 }
 
 model Report {
-  id             String       @id @default(auto()) @map("_id") @db.ObjectId
-  sessionId      String       @db.ObjectId
-  reporterId     String       @db.ObjectId
-  reportedUserId String       @db.ObjectId
+  id             String           @id @default(auto()) @map("_id") @db.ObjectId
+  sessionId      String?          @db.ObjectId
+  reporterId     String           @db.ObjectId
+  reportedUserId String?          @db.ObjectId
+  targetType     ReportTargetType @default(USER)
   reason         String
-  status         ReportStatus @default(OPEN)
+  description    String?
+  status         ReportStatus     @default(OPEN)
   resolvedAt     DateTime?
-  resolvedById   String?      @db.ObjectId
-  createdAt      DateTime     @default(now())
+  resolvedById   String?          @db.ObjectId
+  createdAt      DateTime         @default(now())
 
   @@index([status, createdAt])
   @@index([reportedUserId, createdAt])
   @@index([reporterId, createdAt])
+  @@index([sessionId, createdAt])
 }
 
 model BookingSlot {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  sessionId   String   @unique @db.ObjectId
-  providerId  String   @map("expertId") @db.ObjectId
-  scheduledAt DateTime
-  createdAt   DateTime @default(now())
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  sessionId       String   @db.ObjectId
+  providerId      String   @map("expertId") @db.ObjectId
+  /// Discrete occupancy tick (typically 15-minute). Unique per provider prevents overlap races.
+  scheduledAt     DateTime
+  endsAt          DateTime?
+  durationMinutes Int?
+  createdAt       DateTime @default(now())
 
   @@unique([providerId, scheduledAt])
+  @@index([sessionId])
+  @@index([providerId, endsAt])
 }
 
 model Notification {
@@ -184,4 +271,111 @@ model Notification {
   createdAt DateTime         @default(now())
 
   @@index([userId])
+  @@index([userId, read])
+}
+
+/// Provider recurring weekly availability for physical meetings.
+model ProviderAvailability {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  providerId String   @db.ObjectId
+  /// 0 = Sunday … 6 = Saturday (JS Date.getUTCDay / local day in timezone).
+  dayOfWeek  Int
+  /// Local wall-clock "HH:mm" in the provider timezone.
+  startTime  String
+  endTime    String
+  timezone   String   @default("UTC")
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([providerId, dayOfWeek, active])
+  @@index([providerId, active])
+}
+
+/// Approved public venues for in-person meetings.
+model MeetingLocation {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  address   String
+  city      String
+  latitude  Float?
+  longitude Float?
+  active    Boolean  @default(true)
+  approved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, approved, city])
+  @@index([city])
+}
+
+/// Auditable payment / refund ledger. Idempotent via gatewayEventId (and legacy stripeEventId).
+model PaymentTransaction {
+  id                       String                    @id @default(auto()) @map("_id") @db.ObjectId
+  bookingId                String?                   @db.ObjectId
+  provider                 PaymentProvider           @default(PAYHERE)
+  /// Idempotency key for gateway notify / refund events.
+  gatewayEventId           String?                   @unique
+  orderId                  String?
+  externalId               String?
+  refundExternalId         String?
+  /// Legacy Stripe fields — retained for historical documents.
+  stripeEventId            String?                   @unique
+  stripePaymentIntentId    String?
+  stripeCheckoutSessionId  String?
+  stripeRefundId           String?
+  amountCents              Int
+  currency                 String                    @default("lkr")
+  status                   PaymentTransactionStatus  @default(PENDING)
+  rawType                  String?
+  createdAt                DateTime                  @default(now())
+  updatedAt                DateTime                  @updatedAt
+
+  @@index([bookingId, createdAt])
+  @@index([orderId])
+  @@index([externalId])
+  @@index([stripePaymentIntentId])
+}
+
+/// Manual provider payout after meeting completion (no automatic gateway transfers).
+model ProviderPayout {
+  id           String               @id @default(auto()) @map("_id") @db.ObjectId
+  providerId   String               @db.ObjectId
+  bookingId    String               @unique @db.ObjectId
+  amountCents  Int
+  currency     String               @default("lkr")
+  status       ProviderPayoutStatus @default(PENDING)
+  paidAt       DateTime?
+  paidBy       String?              @db.ObjectId
+  notes        String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@index([providerId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+model UserBlock {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  blockerId String   @db.ObjectId
+  blockedId String   @db.ObjectId
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+/// Singleton-style platform configuration (use key = "default").
+model PlatformSettings {
+  id                          String   @id @default(auto()) @map("_id") @db.ObjectId
+  key                         String   @unique @default("default")
+  /// Platform fee as basis points added on top of provider price (1000 = 10%).
+  platformFeeBps              Int      @default(1000)
+  /// Full refund if cancelled at least this many hours before start.
+  fullRefundHours             Int      @default(24)
+  /// Partial refund percent (0–100) when cancelling inside the full-refund window.
+  lateCancelRefundPercent     Int      @default(50)
+  currency                    String   @default("lkr")
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
 }

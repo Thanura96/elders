@@ -1,40 +1,27 @@
-import Stripe from "stripe";
+/**
+ * @deprecated Import from `@/lib/money` instead. Kept briefly so older docs/scripts resolve.
+ * Stripe SDK has been removed — Sri Lanka payment gateways use `@/lib/payments`.
+ */
+export {
+  BOOKING_CURRENCY,
+  DEFAULT_PLATFORM_FEE_BPS,
+  PLATFORM_COMMISSION_RATE,
+  priceToCents,
+  centsToMajor,
+  formatCurrency,
+  formatCents,
+  splitPayment,
+} from "@/lib/money";
 
-export const PLATFORM_COMMISSION_RATE = 0.2;
-export const BOOKING_CURRENCY = "usd";
+/** @deprecated Use splitPayment platformFeeCents. */
+export function platformFeeFor(totalCents: number, bps = Number(process.env.PLATFORM_FEE_BPS ?? "1000")) {
+  return Math.floor((totalCents * bps) / 10_000);
+}
 
 export function isStripeConfigured() {
-  return Boolean(
-    process.env.STRIPE_SECRET_KEY &&
-      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY &&
-      process.env.STRIPE_WEBHOOK_SECRET
-  );
+  return false;
 }
 
-export function getStripe() {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey) {
-    throw new Error("Stripe is not configured. Add STRIPE_SECRET_KEY to your environment.");
-  }
-
-  return new Stripe(secretKey);
-}
-
-export function priceToCents(price: number) {
-  const cents = Math.round(price * 100);
-  if (!Number.isSafeInteger(cents) || cents < 50) {
-    throw new Error("The session price must be at least $0.50.");
-  }
-  return cents;
-}
-
-export function platformFeeFor(totalCents: number) {
-  return Math.round(totalCents * PLATFORM_COMMISSION_RATE);
-}
-
-export function formatCurrency(amount: number, currency = BOOKING_CURRENCY) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: currency.toUpperCase(),
-  }).format(amount);
+export function getStripe(): never {
+  throw new Error("Stripe has been removed. Use the payment gateway abstraction in @/lib/payments.");
 }

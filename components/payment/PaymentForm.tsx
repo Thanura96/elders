@@ -1,110 +1,44 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { loadStripe, type Stripe as StripeJs } from "@stripe/stripe-js";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, LockKeyhole } from "lucide-react";
 import Button from "@/components/ui/button";
-import { useToast } from "@/components/ui/toast";
 
 interface PaymentFormProps {
   sessionId: string;
   amountLabel: string;
 }
 
-interface CheckoutFormProps {
-  amountLabel: string;
-  sessionId: string;
-}
-
-function CheckoutForm({ amountLabel, sessionId }: CheckoutFormProps) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const router = useRouter();
-  const { toast } = useToast();
-  const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState("");
-
-  const submitPayment = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!stripe || !elements) return;
-
-    setSubmitting(true);
-    setMessage("");
-    try {
-      const { error, paymentIntent } = await stripe.confirmPayment({
-        elements,
-        confirmParams: {
-          return_url: `${window.location.origin}/payments/${sessionId}?payment=returning`,
-        },
-        redirect: "if_required",
-      });
-
-      if (error) {
-        setMessage(error.message ?? "Your payment could not be authorized.");
-        return;
-      }
-
-      if (paymentIntent?.status === "requires_capture") {
-        toast("Payment authorized. Your booking will be confirmed in a moment.");
-        router.push("/dashboard?booking=confirmed");
-        return;
-      }
-
-      setMessage("Your payment needs a moment to finish. Please check your dashboard shortly.");
-      router.refresh();
-    } catch {
-      setMessage("We could not submit your payment. Please try again.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <form onSubmit={submitPayment} className="flex flex-col gap-6">
-      <PaymentElement options={{ layout: "tabs" }} />
-      {message && (
-        <p className="p-4 rounded-xl border-2 border-red-600 bg-red-50 text-red-800 font-bold text-lg" role="alert">
-          {message}
-        </p>
-      )}
-      <Button type="submit" size="lg" disabled={!stripe || submitting} className="w-full">
-        {submitting ? (
-          <LoaderCircle className="w-6 h-6 animate-spin mr-2" aria-hidden="true" />
-        ) : (
-          <LockKeyhole className="w-6 h-6 mr-2" aria-hidden="true" />
-        )}
-        {submitting ? "Authorizing payment…" : `Authorize ${amountLabel}`}
-      </Button>
-      <p className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 text-center">
-        Your payment is securely handled by Stripe. It is authorized now and captured only after the session is completed.
-      </p>
-    </form>
-  );
-}
-
-export default function PaymentForm({ sessionId, amountLabel }: PaymentFormProps) {
-  const [stripePromise, setStripePromise] = useState<PromiseLike<StripeJs | null> | null>(null);
-  const [clientSecret, setClientSecret] = useState<string | null>(null);
+export default function PaymentForm({ sessionId }: PaymentFormProps) {
   const [error, setError] = useState("");
+  const [preparing, setPreparing] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [checkout, setCheckout] = useState<{
+    formAction?: string;
+    formFields?: Record<string, string>;
+    redirectUrl?: string;
+  } | null>(null);
+  const autoSubmitted = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
-    const createIntent = async () => {
+    const createPayment = async () => {
       try {
-        const response = await fetch("/api/stripe/payment-intent", {
+        const response = await fetch("/api/payments/create", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ sessionId }),
         });
         const result = await response.json();
-        if (!response.ok || !result.clientSecret || !result.publishableKey) {
+        if (!response.ok) {
           throw new Error(result.error ?? "We could not prepare secure payment.");
         }
         if (!cancelled) {
-          setStripePromise(loadStripe(result.publishableKey));
-          setClientSecret(result.clientSecret);
+          setCheckout({
+            formAction: result.formAction,
+            formFields: result.formFields,
+            redirectUrl: result.redirectUrl,
+          });
         }
       } catch (paymentError) {
         if (!cancelled) {
@@ -114,13 +48,33 @@ export default function PaymentForm({ sessionId, amountLabel }: PaymentFormProps
               : "We could not prepare secure payment."
           );
         }
+      } finally {
+        if (!cancelled) setPreparing(false);
       }
     };
-    createIntent();
+    createPayment();
     return () => {
       cancelled = true;
     };
   }, [sessionId]);
+
+  useEffect(() => {
+    if (!checkout?.formAction || !checkout.formFields || autoSubmitted.current) return;
+    autoSubmitted.current = true;
+    const form = document.getElementById("payhere-checkout-form") as HTMLFormElement | null;
+    form?.submit();
+  }, [checkout]);
+
+  const payNow = () => {
+    if (!checkout) return;
+    setSubmitting(true);
+    if (checkout.redirectUrl && !checkout.formAction) {
+      window.location.assign(checkout.redirectUrl);
+      return;
+    }
+    const form = document.getElementById("payhere-checkout-form") as HTMLFormElement | null;
+    form?.submit();
+  };
 
   if (error) {
     return (
@@ -131,31 +85,39 @@ export default function PaymentForm({ sessionId, amountLabel }: PaymentFormProps
     );
   }
 
-  if (!stripePromise || !clientSecret) {
+  if (preparing || !checkout) {
     return (
-      <div className="flex items-center gap-3 p-6 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border-2 border-zinc-300 dark:border-zinc-700" role="status">
-        <LoaderCircle className="w-7 h-7 text-blue-800 animate-spin" aria-hidden="true" />
-        <p className="text-lg font-bold text-zinc-700 dark:text-zinc-300">Preparing secure payment…</p>
+      <div
+        className="flex items-center gap-3 rounded-xl border border-stone-200 bg-[#f8f7f4] p-5"
+        role="status"
+      >
+        <LoaderCircle className="w-6 h-6 animate-spin text-[#1d5c63]" aria-hidden="true" />
+        <p className="text-base font-semibold text-zinc-700">Preparing secure payment…</p>
       </div>
     );
   }
 
   return (
-    <Elements
-      stripe={stripePromise}
-      options={{
-        clientSecret,
-        appearance: {
-          theme: "stripe",
-          variables: {
-            colorPrimary: "#1d4ed8",
-            borderRadius: "12px",
-            fontSizeBase: "18px",
-          },
-        },
-      }}
-    >
-      <CheckoutForm amountLabel={amountLabel} sessionId={sessionId} />
-    </Elements>
+    <div className="flex flex-col gap-5">
+      {checkout.formAction && checkout.formFields && (
+        <form id="payhere-checkout-form" method="POST" action={checkout.formAction} className="hidden">
+          {Object.entries(checkout.formFields).map(([name, value]) => (
+            <input key={name} type="hidden" name={name} value={value} />
+          ))}
+        </form>
+      )}
+      <p className="text-base leading-6 text-zinc-700">
+        You will be redirected to PayHere to complete payment securely. Your booking stays unconfirmed
+        until PayHere notifies Connected.
+      </p>
+      <Button type="button" size="lg" disabled={submitting} className="w-full" onClick={payNow}>
+        {submitting ? (
+          <LoaderCircle className="w-6 h-6 animate-spin mr-2" aria-hidden="true" />
+        ) : (
+          <LockKeyhole className="w-6 h-6 mr-2" aria-hidden="true" />
+        )}
+        {submitting ? "Redirecting…" : "Pay Securely"}
+      </Button>
+    </div>
   );
 }

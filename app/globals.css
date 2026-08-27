@@ -1,8 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fafafa;
-  --foreground: #09090b;
+  --background: #f8f7f4;
+  --foreground: #1f2933;
+  --surface: #ffffff;
+  --surface-muted: #f2f0eb;
+  --border: #dedbd4;
+  --brand: #1d5c63;
+  --brand-strong: #174b51;
+  --brand-soft: #e5f1ef;
+  --accent: #c66d3d;
+  --accent-soft: #fff0e8;
   --font-outfit: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -19,6 +27,39 @@ body {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  border-color: var(--border);
+}
+
+::selection {
+  background: #cde5e1;
+  color: #17363a;
+}
+
+:focus-visible {
+  outline: 3px solid #c66d3d;
+  outline-offset: 3px;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Accessible animations */

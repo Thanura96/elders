@@ -1,16 +1,23 @@
+import Link from "next/link";
 import { CalendarDays, Clock3, CreditCard, UserRound } from "lucide-react";
 import BookingActionButtons from "@/components/booking/BookingActionButtons";
 import ReviewForm from "@/components/booking/ReviewForm";
-import { formatCurrency, PLATFORM_COMMISSION_RATE } from "@/lib/stripe";
+import { formatCurrency, formatCents } from "@/lib/money";
+import StatusBadge from "@/components/ui/StatusBadge";
 
 interface BookingSessionCardProps {
   booking: {
     id: string;
+    meetingRef?: string | null;
     topic: string | null;
     price: number | null;
+    priceCents?: number | null;
+    totalAmountCents?: number | null;
+    providerEarningsCents?: number | null;
+    currency?: string | null;
     scheduledAt: Date | null;
-    status: "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
-    paymentStatus: "PENDING" | "AUTHORIZED" | "RELEASED" | "FAILED" | "REFUNDED" | "NOT_REQUIRED";
+    status: string;
+    paymentStatus: string;
   };
   otherPersonName: string;
   viewerRole: "MEMBER" | "PROVIDER";
@@ -18,19 +25,14 @@ interface BookingSessionCardProps {
   canReview?: boolean;
 }
 
-const statusStyles = {
-  PENDING: "bg-amber-100 text-amber-950 border-amber-700",
-  CONFIRMED: "bg-blue-100 text-blue-950 border-blue-700",
-  COMPLETED: "bg-green-100 text-green-950 border-green-700",
-  CANCELLED: "bg-zinc-200 text-zinc-700 border-zinc-500",
-};
-
-const paymentLabels = {
+const paymentLabels: Record<string, string> = {
   PENDING: "Payment pending",
+  PAID: "Paid",
   AUTHORIZED: "Payment authorized",
   RELEASED: "Payment released",
   FAILED: "Payment needs attention",
-  REFUNDED: "Payment cancelled",
+  REFUNDED: "Refunded",
+  PARTIALLY_REFUNDED: "Partially refunded",
   NOT_REQUIRED: "No payment required",
 };
 
@@ -41,57 +43,81 @@ export default function BookingSessionCard({
   interactive = false,
   canReview = false,
 }: BookingSessionCardProps) {
-  const price = booking.price ?? 0;
-  const canCancel = interactive && ["PENDING", "CONFIRMED"].includes(booking.status);
-  const canComplete =
-    interactive &&
-    viewerRole === "PROVIDER" &&
-    booking.status === "CONFIRMED" &&
-    booking.scheduledAt !== null &&
-    booking.scheduledAt <= new Date();
+  const cents =
+    booking.totalAmountCents ??
+    booking.priceCents ??
+    (booking.price != null ? Math.round(booking.price * 100) : 0);
+  const earnings = booking.providerEarningsCents ?? booking.priceCents ?? cents;
 
   return (
-    <article className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border-3 border-zinc-300 dark:border-zinc-700 flex flex-col gap-4">
+    <article className="flex flex-col gap-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
       <div className="flex flex-col sm:flex-row gap-3 sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
-          <div className="w-12 h-12 rounded-xl bg-blue-100 dark:bg-blue-950 flex items-center justify-center shrink-0">
-            <UserRound className="w-6 h-6 text-blue-800 dark:text-blue-300" aria-hidden="true" />
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#e5f1ef]">
+            <UserRound className="h-6 w-6 text-[#1d5c63]" aria-hidden="true" />
           </div>
           <div>
-            <h3 className="text-xl font-black text-zinc-950 dark:text-zinc-50">{otherPersonName}</h3>
-            <p className="text-lg font-bold text-zinc-700 dark:text-zinc-300">{booking.topic ?? "Conversation"}</p>
+            <h3 className="text-xl font-extrabold text-zinc-900">{otherPersonName}</h3>
+            <p className="text-base font-semibold text-zinc-700">{booking.topic ?? "Meeting"}</p>
+            {booking.meetingRef && (
+              <p className="text-sm font-bold text-zinc-500">{booking.meetingRef}</p>
+            )}
           </div>
         </div>
-        <span className={`self-start px-3 py-1 rounded-full text-sm font-extrabold border-2 ${statusStyles[booking.status]}`}>
-          {booking.status.charAt(0) + booking.status.slice(1).toLowerCase()}
-        </span>
+        <StatusBadge status={booking.status} className="self-start" />
       </div>
 
       {booking.scheduledAt && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-base font-semibold text-zinc-700 dark:text-zinc-300">
-          <p className="flex items-center gap-2"><CalendarDays className="w-5 h-5 text-blue-800 dark:text-blue-300" aria-hidden="true" />{booking.scheduledAt.toLocaleDateString(undefined, { dateStyle: "full" })}</p>
-          <p className="flex items-center gap-2"><Clock3 className="w-5 h-5 text-blue-800 dark:text-blue-300" aria-hidden="true" />{booking.scheduledAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZoneName: "short" })}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-base font-semibold text-zinc-700">
+          <p className="flex items-center gap-2">
+            <CalendarDays className="w-5 h-5 text-[#1d5c63]" aria-hidden="true" />
+            {booking.scheduledAt.toLocaleDateString(undefined, { dateStyle: "full" })}
+          </p>
+          <p className="flex items-center gap-2">
+            <Clock3 className="w-5 h-5 text-[#1d5c63]" aria-hidden="true" />
+            {booking.scheduledAt.toLocaleTimeString(undefined, {
+              hour: "numeric",
+              minute: "2-digit",
+              timeZoneName: "short",
+            })}
+          </p>
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-3 border-t-2 border-zinc-200 dark:border-zinc-700">
-        <p className="flex items-center gap-2 text-lg font-black text-zinc-950 dark:text-zinc-50">
-          <CreditCard className="w-5 h-5 text-amber-700" aria-hidden="true" />
-          {formatCurrency(price)}
-          {viewerRole === "PROVIDER" && price > 0 && (
-            <span className="text-sm font-bold text-zinc-500 dark:text-zinc-400">· You receive {formatCurrency(price * (1 - PLATFORM_COMMISSION_RATE))}</span>
+      <div className="flex flex-col gap-2 border-t border-stone-200 pt-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="flex items-center gap-2 text-lg font-black text-zinc-950">
+          <CreditCard className="w-5 h-5 text-[#c66d3d]" aria-hidden="true" />
+          {cents > 0 ? formatCents(cents, booking.currency ?? "lkr") : formatCurrency(0)}
+          {viewerRole === "PROVIDER" && cents > 0 && (
+            <span className="text-sm font-bold text-zinc-500">
+              · You receive {formatCents(earnings, booking.currency ?? "lkr")}
+            </span>
           )}
         </p>
-        <p className="text-sm font-extrabold text-zinc-500 dark:text-zinc-400">{paymentLabels[booking.paymentStatus]}</p>
+        <p className="text-sm font-extrabold text-zinc-500">
+          {paymentLabels[booking.paymentStatus] ?? booking.paymentStatus}
+        </p>
       </div>
 
-      <BookingActionButtons
-        sessionId={booking.id}
-        status={booking.status}
-        canComplete={canComplete}
-        canCancel={canCancel}
-      />
-      {canReview && <ReviewForm sessionId={booking.id} />}
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href={`/meetings/${booking.id}`}
+          className="rounded text-base font-bold text-[#174b51] underline underline-offset-4 focus:outline-none focus:ring-4 focus:ring-[#c66d3d]/30"
+        >
+          Meeting Details
+        </Link>
+      </div>
+
+      {interactive && (
+        <BookingActionButtons
+          sessionId={booking.id}
+          status={booking.status}
+          paymentStatus={booking.paymentStatus}
+          scheduledAt={booking.scheduledAt}
+          viewerRole={viewerRole}
+        />
+      )}
+      {canReview && <ReviewForm sessionId={booking.id} otherPersonName={otherPersonName} />}
     </article>
   );
 }

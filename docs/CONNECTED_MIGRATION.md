@@ -53,6 +53,14 @@ Removed env vars: `LIVEKIT_*`, `NEXT_PUBLIC_LIVEKIT_URL`, `NEXT_PUBLIC_SOCKET_UR
 
 Home · Discover People · Topics · My Meetings · My Profile · Availability (providers) · Admin
 
+## Phase 2 booking stack
+
+- Booking record remains `Session` (Mongo-compatible `@map` fields preserved).
+- Human reference: `meetingRef` / `CON-YYYY-XXXXXX`.
+- New models: `ProviderAvailability`, `MeetingLocation`, `PaymentTransaction`, `UserBlock`, `PlatformSettings`.
+- Protected Meeting Details: `/meetings/[sessionId]`.
+- Seed: `npm run db:seed-phase2`
+
 ## URL notes
 
 Booking pages use `/bookings/[providerId]`. The previous folder name `[expertId]` was renamed; the URL path shape `/bookings/<id>` is unchanged for existing links.

@@ -4,214 +4,43 @@ import { redirect } from "next/navigation";
 import Button from "@/components/ui/button";
 import ProviderBookingSettings from "@/components/booking/ProviderBookingSettings";
 import BookingSessionCard from "@/components/booking/BookingSessionCard";
-import { formatCurrency, PLATFORM_COMMISSION_RATE } from "@/lib/stripe";
+import ContactSettingsForm from "@/components/forms/ContactSettingsForm";
+import EmptyState from "@/components/cards/EmptyState";
+import { formatCents, BOOKING_CURRENCY } from "@/lib/money";
 import { isProvider, isMember, roleLabel } from "@/lib/capabilities";
 
-type BookingStatus = "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
-type BookingPaymentStatus =
-  | "PENDING"
-  | "AUTHORIZED"
-  | "RELEASED"
-  | "FAILED"
-  | "REFUNDED"
-  | "NOT_REQUIRED";
-
-function asBookingStatus(status: string): BookingStatus {
-  return status as BookingStatus;
-}
-
-function asPaymentStatus(status: string): BookingPaymentStatus {
-  return status as BookingPaymentStatus;
-}
+const OPEN_STATUSES = new Set(["PENDING", "PENDING_PAYMENT", "PAID", "CONFIRMED"]);
 
 export default async function DashboardPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-
   const user = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!user) redirect("/login");
-
-  const now = new Date();
-  const bookings = await prisma.session.findMany({
-    where: {
-      OR: [{ memberId: user.id }, { providerId: user.id }],
-      scheduledAt: { not: null },
-    },
-    orderBy: { scheduledAt: "asc" },
-  });
-
-  const providerView = isProvider(user);
-  const memberView = isMember(user);
-
-  const otherUserIds = Array.from(
-    new Set(
-      bookings.map((booking) =>
-        providerView && booking.providerId === user.id
-          ? booking.memberId
-          : booking.providerId
-      )
-    )
-  );
-  const people = await prisma.user.findMany({
-    where: { id: { in: otherUserIds } },
-    select: { id: true, name: true },
-  });
+  const bookings = await prisma.session.findMany({ where: { OR: [{ memberId: user.id }, { providerId: user.id }], scheduledAt: { not: null } }, orderBy: { scheduledAt: "asc" } });
+  const providerView = isProvider(user); const memberView = isMember(user); const now = new Date();
+  const otherUserIds = Array.from(new Set(bookings.map((booking) => booking.providerId === user.id ? booking.memberId : booking.providerId)));
+  const [people, myReviews] = await Promise.all([
+    prisma.user.findMany({ where: { id: { in: otherUserIds } }, select: { id: true, name: true } }),
+    prisma.review.findMany({ where: { reviewerId: user.id, sessionId: { in: bookings.map((booking) => booking.id) } }, select: { sessionId: true } }),
+  ]);
   const peopleById = new Map(people.map((person) => [person.id, person]));
+  const reviewedSessionIds = new Set(myReviews.map((review) => review.sessionId));
+  const bookingView = bookings.map((booking) => ({ ...booking, otherPersonName: peopleById.get(booking.providerId === user.id ? booking.memberId : booking.providerId)?.name ?? "Member" }));
+  const upcoming = bookingView.filter((booking) => booking.scheduledAt && booking.scheduledAt >= now && OPEN_STATUSES.has(booking.status));
+  const past = bookingView.filter((booking) => booking.status === "COMPLETED" || booking.status === "CANCELLED" || booking.status === "REFUNDED" || (booking.scheduledAt && booking.scheduledAt < now && !OPEN_STATUSES.has(booking.status)));
+  const paymentHistory = bookingView.filter((booking) => booking.paymentStatus !== "NOT_REQUIRED");
+  const completedMeetings = bookingView.filter((booking) => booking.status === "COMPLETED").length;
+  const completedEarnings = bookingView.filter((booking) => booking.status === "COMPLETED" && booking.providerId === user.id).reduce((total, booking) => total + (booking.providerEarningsCents ?? booking.priceCents ?? Math.round((booking.price ?? 0) * 100)), 0);
+  const renderBooking = (booking: (typeof bookingView)[number], interactive = false) => <BookingSessionCard key={booking.id} booking={{ id: booking.id, meetingRef: booking.meetingRef, topic: booking.topic, price: booking.price, priceCents: booking.priceCents, totalAmountCents: booking.totalAmountCents, providerEarningsCents: booking.providerEarningsCents, currency: booking.currency, scheduledAt: booking.scheduledAt, status: booking.status, paymentStatus: booking.paymentStatus }} otherPersonName={booking.otherPersonName} viewerRole={providerView && booking.providerId === user.id ? "PROVIDER" : "MEMBER"} interactive={interactive} canReview={booking.status === "COMPLETED" && (booking.memberId === user.id || booking.providerId === user.id) && !reviewedSessionIds.has(booking.id)} />;
 
-  const bookingView = bookings.map((booking) => {
-    const otherId =
-      booking.providerId === user.id ? booking.memberId : booking.providerId;
-    return {
-      ...booking,
-      otherPersonName: peopleById.get(otherId)?.name ?? "Member",
-    };
-  });
-  const existingReviews = memberView
-    ? await prisma.review.findMany({
-        where: { memberId: user.id, sessionId: { in: bookings.map((booking) => booking.id) } },
-        select: { sessionId: true },
-      })
-    : [];
-  const reviewedSessionIds = new Set(existingReviews.map((review) => review.sessionId));
-  const upcoming = bookingView.filter(
-    (booking) =>
-      booking.scheduledAt &&
-      booking.scheduledAt >= now &&
-      (booking.status === "PENDING" || booking.status === "CONFIRMED")
-  );
-  const past = bookingView.filter(
-    (booking) =>
-      booking.status === "COMPLETED" ||
-      booking.status === "CANCELLED" ||
-      (booking.scheduledAt && booking.scheduledAt < now)
-  );
-  const paymentHistory = bookingView.filter(
-    (booking) => booking.paymentStatus !== "NOT_REQUIRED"
-  );
-  const releasedEarnings = bookingView
-    .filter((booking) => booking.paymentStatus === "RELEASED")
-    .reduce((total, booking) => total + (booking.price ?? 0) * (1 - PLATFORM_COMMISSION_RATE), 0);
-
-  const renderBooking = (booking: (typeof bookingView)[number], interactive = false) => (
-    <BookingSessionCard
-      key={booking.id}
-      booking={{
-        id: booking.id,
-        topic: booking.topic,
-        price: booking.price,
-        scheduledAt: booking.scheduledAt,
-        status: asBookingStatus(booking.status),
-        paymentStatus: asPaymentStatus(booking.paymentStatus),
-      }}
-      otherPersonName={booking.otherPersonName}
-      viewerRole={providerView && booking.providerId === user.id ? "PROVIDER" : "MEMBER"}
-      interactive={interactive}
-      canReview={
-        memberView &&
-        booking.memberId === user.id &&
-        booking.status === "COMPLETED" &&
-        !reviewedSessionIds.has(booking.id)
-      }
-    />
-  );
-
-  return (
-    <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-10 flex flex-col gap-8">
-      <div className="flex flex-col gap-2 text-left">
-        <span className="text-5xl" role="img" aria-hidden="true">🏡</span>
-        <h1 className="text-4xl sm:text-5xl font-black text-blue-900 dark:text-blue-400">Hello, {user.name}!</h1>
-        <p className="text-xl font-bold text-zinc-600 dark:text-zinc-400">
-          {providerView
-            ? "Manage meetings, payouts, and your availability."
-            : "Discover people and manage your in-person meetings."}
-        </p>
-      </div>
-
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white dark:bg-zinc-900 border-3 border-zinc-300 dark:border-zinc-700 p-7 rounded-3xl shadow-sm flex flex-col gap-5 text-left">
-          <div className="flex items-center gap-4 border-b-2 border-zinc-200 dark:border-zinc-800 pb-4">
-            <div className="w-16 h-16 rounded-full bg-amber-100 dark:bg-amber-950 border-3 border-amber-600 dark:border-amber-500 text-amber-950 dark:text-amber-100 flex items-center justify-center text-3xl">
-              {providerView ? "🌟" : "🤝"}
-            </div>
-            <div>
-              <h2 className="text-2xl font-black text-zinc-950 dark:text-zinc-50 leading-tight">{user.name}</h2>
-              <span className="inline-block bg-amber-100 text-amber-950 border-2 border-amber-700 font-extrabold text-sm px-2.5 py-0.5 rounded-md mt-1 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-600">
-                {roleLabel(user.role).toUpperCase()}
-                {user.capabilities?.length ? ` · ${user.capabilities.join(" + ")}` : ""}
-              </span>
-            </div>
-          </div>
-          <p className="text-lg font-medium text-zinc-800 dark:text-zinc-200 leading-relaxed bg-zinc-50 dark:bg-zinc-950 p-4 rounded-xl border border-zinc-200 dark:border-zinc-800">
-            {user.bio || "No biography written yet."}
-          </p>
-          {(user.location || user.languages?.length > 0) && (
-            <p className="text-base font-semibold text-zinc-600">
-              {[user.location, user.languages?.join(", ")].filter(Boolean).join(" · ")}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {user.topics.map((topic) => (
-              <span key={topic} className="bg-blue-50 text-blue-900 border-2 border-blue-700 font-extrabold text-base px-3.5 py-1 rounded-full dark:bg-blue-950/40 dark:text-blue-200 dark:border-blue-500">
-                {topic}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <aside className="bg-blue-50/50 border-3 border-blue-200 dark:bg-zinc-900/50 dark:border-zinc-800 p-7 rounded-3xl flex flex-col gap-5 text-left justify-between">
-          {providerView ? (
-            <>
-              <div>
-                <h2 className="text-xl font-extrabold text-blue-950 dark:text-blue-200">Provider earnings</h2>
-                <p className="text-4xl font-black text-zinc-950 dark:text-zinc-50 mt-2">{formatCurrency(releasedEarnings)}</p>
-                <p className="text-base font-semibold text-zinc-600 dark:text-zinc-400 mt-2">After the 20% platform service fee</p>
-              </div>
-              <Button href="/schedule" variant="outline" size="lg" className="w-full">My availability</Button>
-            </>
-          ) : (
-            <>
-              <div>
-                <h2 className="text-xl font-extrabold text-blue-950 dark:text-blue-200">Ready to meet someone?</h2>
-                <p className="text-lg font-semibold text-zinc-700 dark:text-zinc-300 mt-2">Discover people who share your interests and arrange a meeting.</p>
-              </div>
-              <Button href="/explore" size="lg" className="w-full">Discover people</Button>
-            </>
-          )}
-          <Button href="/bookings" variant="outline" size="md" className="w-full">My meetings</Button>
-        </aside>
-      </section>
-
-      {providerView && (
-        <ProviderBookingSettings
-          initialPrice={user.pricePerSession}
-          initiallyConnected={Boolean(user.stripeAccountId)}
-          initiallyComplete={user.stripeOnboardingComplete}
-        />
-      )}
-
-      <section className="flex flex-col gap-4">
-        <div className="flex items-end justify-between gap-4">
-          <div><h2 className="text-3xl font-black text-blue-900 dark:text-blue-400">Upcoming meetings</h2><p className="text-lg font-semibold text-zinc-600 dark:text-zinc-400">Bookings that still need your attention.</p></div>
-          {providerView && <Button href="/schedule" variant="outline" size="md">Full schedule</Button>}
-        </div>
-        {upcoming.length ? <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">{upcoming.map((booking) => renderBooking(booking, true))}</div> : (
-          <div className="p-7 rounded-2xl border-2 border-dashed border-zinc-300 text-lg font-bold text-zinc-500">No upcoming meetings yet.</div>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <div><h2 className="text-3xl font-black text-blue-900 dark:text-blue-400">Past meetings</h2><p className="text-lg font-semibold text-zinc-600 dark:text-zinc-400">Completed or cancelled bookings.</p></div>
-        {past.length ? <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">{past.map((booking) => renderBooking(booking))}</div> : (
-          <div className="p-7 rounded-2xl border-2 border-dashed border-zinc-300 text-lg font-bold text-zinc-500">Your past meetings will appear here.</div>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <div><h2 className="text-3xl font-black text-blue-900 dark:text-blue-400">Payment history</h2><p className="text-lg font-semibold text-zinc-600 dark:text-zinc-400">Authorization and payout status for every paid meeting.</p></div>
-        {paymentHistory.length ? <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">{paymentHistory.map((booking) => renderBooking(booking))}</div> : (
-          <div className="p-7 rounded-2xl border-2 border-dashed border-zinc-300 text-lg font-bold text-zinc-500">No payment activity yet.</div>
-        )}
-      </section>
-    </main>
-  );
+  return <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-5 py-10 sm:px-6 sm:py-14">
+    <div className="flex flex-col gap-3"><p className="text-sm font-bold uppercase tracking-[0.14em] text-[#c66d3d]">Your Connected space</p><h1 className="text-4xl font-extrabold tracking-tight text-zinc-900 sm:text-5xl">Hello, {user.name.split(" ")[0]}</h1><p className="max-w-2xl text-lg leading-7 text-zinc-600">{providerView ? "Manage your meetings, availability, and provider activity." : "Keep track of your meetings and discover people who share your interests."}</p></div>
+    <div className="flex flex-wrap gap-3" aria-label="Dashboard shortcuts">{memberView && <Button href="/explore" size="lg">Discover People</Button>}{providerView && <Button href="/schedule" variant="outline" size="lg">Manage Availability</Button>}{providerView && <Button href="/earnings" variant="outline" size="lg">View Earnings</Button>}<Button href="/notifications" variant="outline" size="lg">Notifications</Button></div>
+    <section className={`grid gap-4 ${providerView ? "sm:grid-cols-4" : "sm:grid-cols-3"}`} aria-label="Meeting summary"><article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"><p className="text-sm font-bold text-zinc-500">Upcoming meetings</p><p className="mt-2 text-3xl font-extrabold text-[#174b51]">{upcoming.length}</p></article><article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"><p className="text-sm font-bold text-zinc-500">Completed meetings</p><p className="mt-2 text-3xl font-extrabold text-[#174b51]">{completedMeetings}</p></article><article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"><p className="text-sm font-bold text-zinc-500">Your role</p><p className="mt-2 text-lg font-extrabold text-zinc-900">{roleLabel(user.role)}{memberView && providerView ? " + Provider" : ""}</p></article>{providerView && <article className="rounded-2xl border border-[#c8dfdc] bg-[#e5f1ef] p-5"><p className="text-sm font-bold text-zinc-600">Completed earnings</p><p className="mt-2 text-2xl font-extrabold text-[#174b51]">{formatCents(completedEarnings, BOOKING_CURRENCY)}</p><p className="mt-1 text-xs leading-5 text-zinc-600">Manual payout status is shown in Earnings.</p></article>}</section>
+    {providerView && <ProviderBookingSettings initialPrice={user.pricePerSession} currencyLabel={(BOOKING_CURRENCY || "lkr").toUpperCase()} />}
+    <section className="flex flex-col gap-4"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl font-extrabold tracking-tight text-zinc-900">Upcoming Meetings</h2>{memberView && <Button href="/explore" variant="outline" size="md">Discover People</Button>}</div>{upcoming.length ? <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">{upcoming.map((booking) => renderBooking(booking, true))}</div> : <EmptyState title="No upcoming meetings" description="You don't have any upcoming meetings yet." icon="📅" action={memberView ? <Button href="/explore" size="md">Discover People</Button> : undefined} />}</section>
+    <section className="flex flex-col gap-4"><h2 className="text-2xl font-extrabold tracking-tight text-zinc-900">Past Meetings</h2>{past.length ? <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">{past.map((booking) => renderBooking(booking))}</div> : <p className="rounded-xl border border-dashed border-stone-300 bg-white p-6 text-base text-zinc-600">No past meetings yet.</p>}</section>
+    <section className="flex flex-col gap-4"><h2 className="text-2xl font-extrabold tracking-tight text-zinc-900">Recent Activity</h2>{paymentHistory.length ? <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">{paymentHistory.slice(0, 8).map((booking) => renderBooking(booking))}</div> : <p className="rounded-xl border border-dashed border-stone-300 bg-white p-6 text-base text-zinc-600">No payment activity yet.</p>}</section>
+    <ContactSettingsForm initialPhone={user.contactPhone} initialWhatsApp={user.contactWhatsApp} />
+  </main>;
 }

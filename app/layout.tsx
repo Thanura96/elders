@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { auth } from "@/lib/auth";
 import AppNavbar from "@/components/AppNavbar";
+import AppFooter from "@/components/AppFooter";
 import { ToastProvider } from "@/components/ui/toast";
 import { SessionProvider } from "next-auth/react";
 
 export const metadata: Metadata = {
   title: "Connected — Shared interests, real-world meetings",
   description:
-    "Connecting people through shared interests and meaningful real-world connections. Discover people, arrange meetings, and meet in person.",
+    "Connected helps people build meaningful real-world connections through shared interests.",
 };
 
 export default async function RootLayout({
@@ -23,13 +24,14 @@ export default async function RootLayout({
       lang="en"
       className="h-full antialiased font-sans"
     >
-      <body className="min-h-full flex flex-col bg-zinc-50 text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50">
+      <body className="min-h-full flex flex-col bg-[#f8f7f4] text-zinc-900">
         <SessionProvider session={session}>
           <ToastProvider>
             <AppNavbar user={session?.user} />
             <div className="flex-1 flex flex-col">
               {children}
             </div>
+            <AppFooter />
           </ToastProvider>
         </SessionProvider>
       </body>

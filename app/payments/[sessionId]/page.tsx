@@ -3,8 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { redirect, notFound } from "next/navigation";
 import PaymentForm from "@/components/payment/PaymentForm";
 import Button from "@/components/ui/button";
-import { formatCurrency } from "@/lib/stripe";
+import { formatCents, BOOKING_CURRENCY } from "@/lib/money";
 import { hasCapability } from "@/lib/capabilities";
+import { CalendarDays, MapPin, ShieldCheck } from "lucide-react";
+import StatusBadge from "@/components/ui/StatusBadge";
 
 interface PaymentPageProps {
   params: Promise<{ sessionId: string }>;
@@ -23,43 +25,66 @@ export default async function PaymentPage({ params, searchParams }: PaymentPageP
   const booking = await prisma.session.findUnique({ where: { id: sessionId } });
   if (!booking || !booking.scheduledAt || booking.memberId !== session.user.id) notFound();
 
-  const provider = await prisma.user.findUnique({
-    where: { id: booking.providerId },
-    select: { name: true },
-  });
-  const amount = booking.price ?? 0;
+  const [provider, location] = await Promise.all([
+    prisma.user.findUnique({ where: { id: booking.providerId }, select: { name: true } }),
+    booking.meetingLocationId ? prisma.meetingLocation.findUnique({ where: { id: booking.meetingLocationId }, select: { name: true, city: true } }) : Promise.resolve(null),
+  ]);
+
+  const amountCents =
+    booking.totalAmountCents ??
+    booking.priceCents ??
+    Math.round((booking.price ?? 0) * 100);
+  const amountLabel = formatCents(amountCents, booking.currency || BOOKING_CURRENCY);
+  const awaitingPayment = ["PENDING", "PENDING_PAYMENT"].includes(booking.status);
 
   return (
-    <main className="flex-1 max-w-2xl w-full mx-auto px-6 py-10 flex flex-col gap-7">
-      <div className="flex flex-col gap-2 text-left">
-        <p className="text-lg font-extrabold text-amber-800 dark:text-amber-300">STEP 2 OF 2</p>
-        <h1 className="text-4xl sm:text-5xl font-black text-blue-900 dark:text-blue-400">Secure payment</h1>
-        <p className="text-xl font-bold text-zinc-600 dark:text-zinc-400">
-            Authorize payment for your meeting with {provider?.name ?? "your provider"}.
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-7 px-5 py-10 sm:px-6 sm:py-14">
+      <div className="flex flex-col gap-3 text-left">
+        <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#c66d3d]">Secure checkout</p>
+        <h1 className="text-4xl font-extrabold tracking-tight text-zinc-900 sm:text-5xl">
+          Secure payment
+        </h1>
+        <p className="text-lg leading-7 text-zinc-600 sm:text-xl">
+          Review your meeting with {provider?.name ?? "your provider"}, then pay securely through PayHere.
         </p>
       </div>
 
-      <section className="p-7 rounded-3xl bg-white dark:bg-zinc-900 border-3 border-zinc-300 dark:border-zinc-700 flex flex-col gap-6">
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-lg">
-          <div><dt className="font-bold text-zinc-500">Topic</dt><dd className="font-black text-zinc-950 dark:text-zinc-50">{booking.topic}</dd></div>
-          <div><dt className="font-bold text-zinc-500">When</dt><dd className="font-black text-zinc-950 dark:text-zinc-50">{booking.scheduledAt.toLocaleString()}</dd></div>
-          <div><dt className="font-bold text-zinc-500">Session total</dt><dd className="font-black text-2xl text-zinc-950 dark:text-zinc-50">{formatCurrency(amount)}</dd></div>
-          <div><dt className="font-bold text-zinc-500">Payment timing</dt><dd className="font-black text-zinc-950 dark:text-zinc-50">Released after completion</dd></div>
+      <section className="flex flex-col gap-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-bold text-zinc-500">Booking reference</p><p className="mt-1 font-extrabold text-zinc-900">{booking.meetingRef}</p></div><StatusBadge status={booking.status} /></div>
+        <dl className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-[#f8f7f4] px-4">
+          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between"><dt className="font-semibold text-zinc-600">Meeting with</dt><dd className="font-bold text-zinc-900">{provider?.name ?? "Provider"}</dd></div>
+          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between"><dt className="font-semibold text-zinc-600">Topic</dt><dd className="font-bold text-zinc-900">{booking.topic ?? "Meeting"}</dd></div>
+          <div className="flex gap-2 py-3"><CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#1d5c63]" aria-hidden="true" /><div className="flex flex-1 flex-col gap-1 sm:flex-row sm:justify-between"><dt className="font-semibold text-zinc-600">Date & time</dt><dd className="font-bold text-zinc-900 sm:text-right">{booking.scheduledAt.toLocaleString()}</dd></div></div>
+          {location && <div className="flex gap-2 py-3"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#1d5c63]" aria-hidden="true" /><div className="flex flex-1 flex-col gap-1 sm:flex-row sm:justify-between"><dt className="font-semibold text-zinc-600">Meeting location</dt><dd className="font-bold text-zinc-900 sm:text-right">{location.name}, {location.city}</dd></div></div>}
         </dl>
+        <dl className="rounded-xl border border-[#c8dfdc] bg-[#e5f1ef] p-4 text-sm"><div className="flex justify-between gap-4"><dt className="text-zinc-700">Meeting fee</dt><dd className="font-semibold text-zinc-900">{formatCents(booking.priceCents ?? Math.round((booking.price ?? 0) * 100), booking.currency || BOOKING_CURRENCY)}</dd></div>{booking.platformFeeCents != null && <div className="mt-2 flex justify-between gap-4"><dt className="text-zinc-700">Connected fee</dt><dd className="font-semibold text-zinc-900">{formatCents(booking.platformFeeCents, booking.currency || BOOKING_CURRENCY)}</dd></div>}<div className="mt-3 flex justify-between gap-4 border-t border-[#b8d9d5] pt-3 text-lg"><dt className="font-extrabold text-zinc-900">Total</dt><dd className="font-extrabold text-[#174b51]">{amountLabel}</dd></div></dl>
 
-        {booking.status === "PENDING" ? (
-          <PaymentForm sessionId={booking.id} amountLabel={formatCurrency(amount)} />
+        {awaitingPayment ? (
+          <PaymentForm sessionId={booking.id} amountLabel={amountLabel} />
         ) : (
-          <div className="p-5 rounded-2xl border-2 border-blue-700 bg-blue-50 dark:bg-blue-950/30">
-            <p className="text-xl font-black text-blue-950 dark:text-blue-100">
+          <div className="rounded-xl border border-[#c8dfdc] bg-[#e5f1ef] p-5">
+            <p className="text-xl font-extrabold text-zinc-900">
               {booking.status === "CONFIRMED"
-                ? "Your payment is authorized and the booking is confirmed."
+                ? "Payment received and the booking is confirmed."
                 : "This booking is no longer awaiting payment."}
             </p>
-            {payment === "returning" && <p className="text-lg font-semibold mt-2">Your payment provider has returned you to Connected.</p>}
-            <Button href="/dashboard" size="md" className="mt-4">View my sessions</Button>
+            {payment === "returning" && (
+              <p className="text-lg font-semibold mt-2">
+                If you just paid, confirmation may take a few seconds while PayHere notifies
+                Connected.
+              </p>
+            )}
+            {payment === "cancelled" && (
+              <p className="text-lg font-semibold mt-2">
+                Payment was cancelled. You can try again while this booking is still open.
+              </p>
+            )}
+            <Button href={`/meetings/${booking.id}`} size="md" className="mt-4">
+              View Meeting Details
+            </Button>
           </div>
         )}
+        <div className="flex gap-3 rounded-xl border border-stone-200 bg-[#f8f7f4] p-4 text-sm leading-6 text-zinc-700"><ShieldCheck className="h-5 w-5 shrink-0 text-[#1d5c63]" aria-hidden="true" /><p>Payment is securely processed through PayHere. Your booking is confirmed only after Connected receives verified payment confirmation.</p></div>
       </section>
     </main>
   );

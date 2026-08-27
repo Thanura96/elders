@@ -4,23 +4,18 @@ const isDev = process.env.NODE_ENV !== "production";
 
 // React needs 'unsafe-eval' in development for debugging (call stacks, etc.).
 // Production stays stricter and does not allow eval().
-const scriptSrc = [
-  "'self'",
-  "'unsafe-inline'",
-  "https://js.stripe.com",
-  ...(isDev ? ["'unsafe-eval'"] : []),
-].join(" ");
+const scriptSrc = ["'self'", "'unsafe-inline'", ...(isDev ? ["'unsafe-eval'"] : [])].join(" ");
 
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
   "frame-ancestors 'none'",
-  "form-action 'self'",
+  "form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk",
   "img-src 'self' data: https:",
   `script-src ${scriptSrc}`,
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self' https: wss:",
-  "frame-src https://js.stripe.com https://hooks.stripe.com",
+  "frame-src 'self'",
   "media-src 'self' blob:",
 ].join("; ");
 

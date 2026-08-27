@@ -9,5 +9,5 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     if (error instanceof AccessError) redirect("/dashboard");
     throw error;
   }
-  return <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-10 flex flex-col gap-7"><div><p className="text-lg font-extrabold text-amber-800 dark:text-amber-300">CONNECTED ADMIN</p><h1 className="text-4xl sm:text-5xl font-black text-blue-900 dark:text-blue-400">Platform management</h1><p className="text-xl font-bold text-zinc-600 dark:text-zinc-400 mt-2">Use clear, careful actions to keep the community safe.</p></div><AdminNavigation />{children}</main>;
+  return <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-7 px-5 py-10 sm:px-6 sm:py-14"><div><p className="text-sm font-bold uppercase tracking-[0.14em] text-[#c66d3d]">Connected admin</p><h1 className="mt-2 text-4xl font-extrabold tracking-tight text-zinc-900 sm:text-5xl">Platform management</h1><p className="mt-3 text-lg leading-7 text-zinc-600">Use clear, careful actions to keep the community safe.</p></div><AdminNavigation />{children}</main>;
 }

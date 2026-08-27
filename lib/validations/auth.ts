@@ -45,6 +45,12 @@ export const OnboardingSchema = z.object({
   availabilityNote: z.string().max(300).optional().or(z.literal("")),
   image: z.string().optional(),
   enableProvider: z.boolean().optional(),
+  contactPhone: z
+    .string()
+    .trim()
+    .min(7, { message: "Enter a mobile number so confirmed meetings can be coordinated." })
+    .max(20),
+  contactWhatsApp: z.string().trim().max(20).optional().or(z.literal("")),
 });
 
 export const DiscoverFilterSchema = z.object({

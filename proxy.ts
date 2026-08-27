@@ -18,6 +18,7 @@ export const proxy = auth((req) => {
     "/bookings",
     "/payments",
     "/schedule",
+    "/meetings",
     "/admin",
     "/people",
     "/topics",

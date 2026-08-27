@@ -14,14 +14,14 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   action,
 }) => {
   return (
-    <div className="flex flex-col items-center justify-center text-center p-12 border-3 border-dashed border-zinc-350 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 dark:border-zinc-700 max-w-lg mx-auto gap-4">
-      <span className="text-6xl animate-bounce" role="img" aria-hidden="true">
+    <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center shadow-sm">
+      <span className="text-5xl" role="img" aria-hidden="true">
         {icon}
       </span>
-      <h3 className="text-3xl font-extrabold text-zinc-950 dark:text-zinc-55">
+      <h3 className="text-2xl font-extrabold text-zinc-900">
         {title}
       </h3>
-      <p className="text-xl text-zinc-800 dark:text-zinc-300 font-medium leading-relaxed max-w-sm">
+      <p className="max-w-sm text-base leading-7 text-zinc-600">
         {description}
       </p>
       {action && <div className="mt-2">{action}</div>}

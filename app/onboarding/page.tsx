@@ -10,18 +10,19 @@ export default async function OnboardingPage() {
   }
 
   // If already onboarded, send to explore
-  const user = session.user as any;
-  const isOnboarded = user.bio && user.topics && user.topics.length > 0;
+  const user = session.user;
+  const isOnboarded = Boolean(user.bio && user.topics && user.topics.length > 0);
   if (isOnboarded) {
     redirect("/explore");
   }
 
   return (
-    <main className="flex-1 flex flex-col items-center justify-center px-6 py-12 max-w-2xl mx-auto w-full">
-      <div className="w-full bg-white dark:bg-zinc-900 border-3 border-zinc-300 dark:border-zinc-700 p-8 rounded-3xl shadow-sm flex flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-extrabold text-blue-900 dark:text-blue-400">Tell Us About Yourself</h1>
-          <p className="text-lg font-semibold text-zinc-600 dark:text-zinc-400">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-5 py-12 sm:px-6">
+      <div className="flex w-full flex-col gap-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex flex-col gap-3">
+          <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#c66d3d]">Create your Connected profile</p>
+          <h1 className="text-3xl font-extrabold tracking-tight text-zinc-900">Tell us about yourself</h1>
+          <p className="text-base leading-7 text-zinc-600">
             Help other members get to know you by writing a short biography and picking your favorite topics.
           </p>
         </div>

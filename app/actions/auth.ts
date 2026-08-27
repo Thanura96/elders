@@ -61,14 +61,16 @@ export async function signUpAction(formData: FormData) {
         redirect: false,
       });
       return { success: true };
-    } catch (authErr: any) {
-      if (authErr.name === "NextNavigationError" || authErr.message?.includes("NEXT_REDIRECT")) {
+    } catch (authErr: unknown) {
+      const err = authErr as { name?: string; message?: string };
+      if (err.name === "NextNavigationError" || err.message?.includes("NEXT_REDIRECT")) {
         throw authErr;
       }
       return { success: true, warning: "Account created but automatic login failed. Please sign in." };
     }
-  } catch (error: any) {
-    if (error.message?.includes("NEXT_REDIRECT")) {
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    if (err.message?.includes("NEXT_REDIRECT")) {
       throw error;
     }
     console.error("Signup error:", error);
@@ -84,6 +86,12 @@ export async function loginAction(formData: FormData) {
     return { error: "Email and password are required." };
   }
 
+  const { checkRateLimit } = await import("@/lib/rate-limit");
+  const rate = checkRateLimit(`login:${email.toLowerCase()}`, 20, 15 * 60 * 1000);
+  if (!rate.allowed) {
+    return { error: "Too many sign-in attempts. Please wait and try again." };
+  }
+
   try {
     await signIn("credentials", {
       email,
@@ -91,11 +99,12 @@ export async function loginAction(formData: FormData) {
       redirect: false,
     });
     return { success: true };
-  } catch (error: any) {
-    if (error.name === "NextNavigationError" || error.message?.includes("NEXT_REDIRECT")) {
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string; type?: string };
+    if (err.name === "NextNavigationError" || err.message?.includes("NEXT_REDIRECT")) {
       throw error;
     }
-    if (error.type === "CredentialsSignin" || error.message?.includes("CredentialsSignin")) {
+    if (err.type === "CredentialsSignin" || err.message?.includes("CredentialsSignin")) {
       return { error: "Invalid email or password." };
     }
     console.error("Login action error:", error);
