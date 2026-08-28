@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { splitPayment, gatewayAmountToCents, centsToGatewayAmount } from "@/lib/money";
+import {
+  BOOKING_CURRENCY,
+  centsToGatewayAmount,
+  formatCents,
+  gatewayAmountToCents,
+  splitPayment,
+} from "@/lib/money";
 import { decideCancellationRefund } from "@/lib/booking-policy";
 import { generateBookingReference, isBookingReference } from "@/lib/booking-reference";
 import { rangesOverlap, hmToMinutes } from "@/lib/availability";
@@ -32,6 +38,13 @@ describe("gateway amount conversion", () => {
   it("round-trips major/minor units", () => {
     expect(centsToGatewayAmount(330_000)).toBe("3300.00");
     expect(gatewayAmountToCents("3300.00")).toBe(330_000);
+  });
+});
+
+describe("PayHere currency", () => {
+  it("uses LKR for booking amounts", () => {
+    expect(BOOKING_CURRENCY).toBe("lkr");
+    expect(formatCents(1_440_000)).toContain("LKR");
   });
 });
 

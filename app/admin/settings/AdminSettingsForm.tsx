@@ -22,8 +22,6 @@ export default function AdminSettingsForm({
   const [lateCancelRefundPercent, setLateCancelRefundPercent] = useState(
     initial.lateCancelRefundPercent
   );
-  const [currency, setCurrency] = useState(initial.currency);
-
   return (
     <form
       className="flex flex-col gap-4 p-6 rounded-3xl border-3 border-zinc-300 bg-white"
@@ -34,7 +32,6 @@ export default function AdminSettingsForm({
             platformFeeBps,
             fullRefundHours,
             lateCancelRefundPercent,
-            currency,
           });
           if (result.error) toast(result.error, "error");
           else toast("Settings saved.");
@@ -73,14 +70,10 @@ export default function AdminSettingsForm({
           className="min-h-[48px] rounded-xl border-2 border-zinc-400 px-3"
         />
       </label>
-      <label className="flex flex-col gap-1 font-bold">
-        Currency (ISO code — use lkr)
-        <input
-          value={currency}
-          onChange={(e) => setCurrency(e.target.value.toLowerCase())}
-          className="min-h-[48px] rounded-xl border-2 border-zinc-400 px-3"
-        />
-      </label>
+      <p className="rounded-xl border-2 border-zinc-200 bg-zinc-50 px-3 py-3 text-sm text-zinc-700">
+        <span className="font-bold text-zinc-900">Currency: </span>
+        LKR (required by PayHere)
+      </p>
       <Button type="submit" disabled={pending}>
         {pending ? "Saving…" : "Save settings"}
       </Button>

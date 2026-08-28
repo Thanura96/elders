@@ -5,8 +5,12 @@ export const DEFAULT_PLATFORM_FEE_BPS = Number(process.env.PLATFORM_FEE_BPS ?? "
 /** @deprecated Prefer DEFAULT_PLATFORM_FEE_BPS / PlatformSettings. */
 export const PLATFORM_COMMISSION_RATE = DEFAULT_PLATFORM_FEE_BPS / 10_000;
 
-/** ISO currency for bookings / payouts (Sri Lanka-first). */
-export const BOOKING_CURRENCY = (process.env.BOOKING_CURRENCY ?? "lkr").toLowerCase();
+/**
+ * PayHere processes Connected's bookings in Sri Lankan rupees only. Keep this
+ * fixed instead of allowing an environment variable or legacy database value
+ * to make the UI show a currency PayHere cannot charge.
+ */
+export const BOOKING_CURRENCY = "lkr";
 
 /** Minimum provider list price in minor units (LKR 100.00). */
 export const MIN_PROVIDER_PRICE_CENTS = Number(process.env.MIN_PROVIDER_PRICE_CENTS ?? "10000");

@@ -94,7 +94,6 @@ export async function updatePlatformSettingsAction(input: {
   platformFeeBps: number;
   fullRefundHours: number;
   lateCancelRefundPercent: number;
-  currency?: string;
 }) {
   try {
     await requireAdmin();

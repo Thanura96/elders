@@ -84,7 +84,9 @@ export async function POST(request: NextRequest) {
   }
 
   const settings = await getPlatformSettings();
-  const currency = (booking.currency || settings.currency || BOOKING_CURRENCY).toLowerCase();
+  // The saved platform setting is canonical. This also lets an unfinished
+  // legacy USD booking be paid through PayHere in LKR.
+  const currency = (settings.currency || BOOKING_CURRENCY).toLowerCase();
   if (currency !== "lkr") {
     return NextResponse.json(
       { error: "Only LKR payments are supported. Update platform currency to LKR." },
@@ -129,6 +131,7 @@ export async function POST(request: NextRequest) {
         paymentProvider: provider,
         paymentStatus: "PENDING",
         status: "PENDING_PAYMENT",
+        currency,
       },
     });
 

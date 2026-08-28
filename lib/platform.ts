@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { clampBps, clampPercent } from "@/lib/money";
+import { BOOKING_CURRENCY, clampBps, clampPercent } from "@/lib/money";
 
 export { splitPayment } from "@/lib/money";
 
@@ -16,7 +16,7 @@ const FALLBACK: PlatformFeeConfig = {
   platformFeeBps: Number(process.env.PLATFORM_FEE_BPS ?? "1000"),
   fullRefundHours: Number(process.env.FULL_REFUND_HOURS ?? "24"),
   lateCancelRefundPercent: Number(process.env.LATE_CANCEL_REFUND_PERCENT ?? "50"),
-  currency: (process.env.BOOKING_CURRENCY ?? "lkr").toLowerCase(),
+  currency: BOOKING_CURRENCY,
 };
 
 export async function getPlatformSettings(): Promise<PlatformFeeConfig> {
@@ -33,11 +33,15 @@ export async function getPlatformSettings(): Promise<PlatformFeeConfig> {
     platformFeeBps: clampBps(row.platformFeeBps),
     fullRefundHours: Math.max(0, row.fullRefundHours),
     lateCancelRefundPercent: clampPercent(row.lateCancelRefundPercent),
-    currency: row.currency.toLowerCase(),
+    // PayHere supports LKR only. Older settings may still contain "usd" from
+    // the previous gateway, so never let that legacy value reach checkout UI.
+    currency: BOOKING_CURRENCY,
   };
 }
 
-export async function upsertPlatformSettings(input: Partial<PlatformFeeConfig>) {
+export async function upsertPlatformSettings(
+  input: Omit<Partial<PlatformFeeConfig>, "currency">
+) {
   const current = await getPlatformSettings();
   return prisma.platformSettings.upsert({
     where: { key: SETTINGS_KEY },
@@ -48,7 +52,7 @@ export async function upsertPlatformSettings(input: Partial<PlatformFeeConfig>) 
       lateCancelRefundPercent: clampPercent(
         input.lateCancelRefundPercent ?? current.lateCancelRefundPercent
       ),
-      currency: (input.currency ?? current.currency).toLowerCase(),
+      currency: BOOKING_CURRENCY,
     },
     update: {
       ...(input.platformFeeBps !== undefined
@@ -60,7 +64,8 @@ export async function upsertPlatformSettings(input: Partial<PlatformFeeConfig>) 
       ...(input.lateCancelRefundPercent !== undefined
         ? { lateCancelRefundPercent: clampPercent(input.lateCancelRefundPercent) }
         : {}),
-      ...(input.currency !== undefined ? { currency: input.currency.toLowerCase() } : {}),
+      // Saving the settings also repairs a legacy non-LKR value in MongoDB.
+      currency: BOOKING_CURRENCY,
     },
   });
 }

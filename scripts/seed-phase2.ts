@@ -39,9 +39,9 @@ async function main() {
       platformFeeBps: Number(process.env.PLATFORM_FEE_BPS ?? "2000"),
       fullRefundHours: Number(process.env.FULL_REFUND_HOURS ?? "24"),
       lateCancelRefundPercent: Number(process.env.LATE_CANCEL_REFUND_PERCENT ?? "50"),
-      currency: (process.env.BOOKING_CURRENCY ?? "usd").toLowerCase(),
+      currency: "lkr",
     },
-    update: {},
+    update: { currency: "lkr" },
   });
   console.log("Platform settings ensured.");
 
