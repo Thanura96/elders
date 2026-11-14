@@ -40,13 +40,19 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
   const availability = params.availability || "";
   const minRating = params.minRating ? Number(params.minRating) : 0;
 
-  const canBook = hasCapability(session.user, "MEMBER") || session.user.role === "ADMIN";
+  const viewer = await prisma.user.findUnique({
+    where: { id: session.user.id! },
+    select: { id: true, role: true, capabilities: true, topics: true, languages: true },
+  });
+  if (!viewer) redirect("/login");
+  const canBook = hasCapability(viewer, "MEMBER") || viewer.role === "ADMIN";
   const excluded = await getDiscoveryExclusionIds(session.user.id!);
 
   const providers = await prisma.user.findMany({
     where: {
       accountStatus: "ACTIVE",
       bio: { not: null },
+      providerPublished: true,
       id: { notIn: [session.user.id!, ...excluded] },
       OR: [{ role: "PROVIDER" }, { capabilities: { has: "PROVIDER" } }],
       ...(activeTopic ? { topics: { has: activeTopic } } : {}),
@@ -54,20 +60,39 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
         ? { location: { contains: location } }
         : {}),
       ...(language ? { languages: { has: language } } : {}),
-      ...(typeof maxPrice === "number" && !Number.isNaN(maxPrice)
-        ? { pricePerSession: { lte: maxPrice } }
-        : {}),
     },
     select: PUBLIC_PROFILE_SELECT,
     orderBy: { createdAt: "desc" },
   });
 
-  const ratings = await getAverageRatings(providers.map((p) => p.id));
+  const activeOffers = await prisma.meetingOffer.findMany({
+    where: { providerId: { in: providers.map((provider) => provider.id) }, active: true },
+    select: { providerId: true, topic: true, priceCents: true },
+  });
+  const offersByProvider = new Map<string, { topic: string; priceCents: number }[]>();
+  for (const offer of activeOffers) {
+    offersByProvider.set(offer.providerId, [...(offersByProvider.get(offer.providerId) ?? []), offer]);
+  }
+  const bookableProviders = providers
+    .map((provider) => {
+      const offers = offersByProvider.get(provider.id) ?? [];
+      const startingPriceCents = offers.length ? Math.min(...offers.map((offer) => offer.priceCents)) : null;
+      return {
+        ...provider,
+        priceCents: startingPriceCents,
+        pricePerSession: startingPriceCents === null ? null : startingPriceCents / 100,
+        offerCount: offers.length,
+        hasSelectedOffer: !activeTopic || offers.some((offer) => offer.topic === activeTopic),
+      };
+    })
+    .filter((provider) => provider.offerCount > 0 && provider.hasSelectedOffer);
+
+  const ratings = await getAverageRatings(bookableProviders.map((p) => p.id));
 
   const availableProviderIds = availability === "available"
     ? new Set(
         (await prisma.providerAvailability.findMany({
-          where: { providerId: { in: providers.map((provider) => provider.id) }, active: true },
+          where: { providerId: { in: bookableProviders.map((provider) => provider.id) }, active: true },
           select: { providerId: true },
         })).map((row) => row.providerId)
       )
@@ -76,7 +101,7 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
   const completedCounts = await prisma.session.groupBy({
     by: ["providerId"],
     where: {
-      providerId: { in: providers.map((p) => p.id) },
+      providerId: { in: bookableProviders.map((p) => p.id) },
       status: "COMPLETED",
     },
     _count: { _all: true },
@@ -86,14 +111,14 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
   );
 
   let ranked = sortByMatchScore(
-    providers.map((p) => ({
+    bookableProviders.map((p) => ({
       ...p,
       averageRating: ratings.get(p.id) ?? null,
       completedMeetings: completedMap.get(p.id) ?? 0,
     })),
     {
       selectedTopic: activeTopic,
-      viewerTopics: session.user.topics,
+      viewerTopics: viewer.topics,
       location,
       language,
       maxPrice,
@@ -114,6 +139,10 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
 
   if (minRating > 0 && !Number.isNaN(minRating)) {
     ranked = ranked.filter((person) => (person.averageRating ?? 0) >= minRating);
+  }
+
+  if (typeof maxPrice === "number" && !Number.isNaN(maxPrice)) {
+    ranked = ranked.filter((person) => (person.pricePerSession ?? Infinity) <= maxPrice);
   }
 
   if (sort === "rating") {
@@ -157,6 +186,8 @@ export default async function ExplorePage({ searchParams }: ExplorePageProps) {
             location={person.location}
             image={person.image}
             pricePerSession={person.pricePerSession}
+            priceCents={person.priceCents}
+            offerCount={person.offerCount}
             averageRating={person.averageRating}
             matchScore={person.matchScore}
             availabilityNote={person.availabilityNote}

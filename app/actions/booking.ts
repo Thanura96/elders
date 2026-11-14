@@ -15,7 +15,6 @@ import { hasCapability, isProvider } from "@/lib/capabilities";
 import {
   CreateBookingSchema,
   ProviderPriceSchema,
-  validateBookingTime,
 } from "@/lib/validations/booking";
 import { assertBookableSlot } from "@/lib/availability";
 import { generateBookingReference } from "@/lib/booking-reference";
@@ -27,9 +26,9 @@ import { getPaymentGateway, getConfiguredPaymentProvider, isPaymentConfigured } 
 import { occupancyTicks } from "@/lib/booking-slots";
 import {
   isCancellableStatus,
-  isCompletableStatus,
 } from "@/lib/booking-status";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { paymentHoldExpiresAt, releaseExpiredPaymentHolds } from "@/lib/booking-holds";
 
 function providerPriceCents(provider: {
   priceCents: number | null;
@@ -78,6 +77,7 @@ export async function updateProviderPricingAction(pricePerSession: number) {
 
 export async function createBookingAction(input: {
   providerId: string;
+  offerId?: string;
   topic: string;
   scheduledAt: string;
   durationMinutes: number;
@@ -100,14 +100,13 @@ export async function createBookingAction(input: {
       accountStatus: true,
       role: true,
       capabilities: true,
-      name: true,
       contactPhone: true,
     },
   });
   if (!actor || actor.accountStatus !== "ACTIVE") {
     return { error: "Your account cannot create bookings right now." };
   }
-  if (!hasCapability(session.user, "MEMBER") && session.user.role !== "ADMIN") {
+  if (!hasCapability(actor, "MEMBER") && actor.role !== "ADMIN") {
     return { error: "Enable the Member capability to book meetings." };
   }
 
@@ -127,25 +126,20 @@ export async function createBookingAction(input: {
   }
 
   const scheduledAt = new Date(parsed.data.scheduledAt);
-  const timeError = validateBookingTime(scheduledAt);
-  if (timeError) return { error: timeError };
+  if (Number.isNaN(scheduledAt.getTime())) {
+    return { error: "Please choose a valid date and time." };
+  }
 
   if (await isEitherBlocked(session.user.id, parsed.data.providerId)) {
     return { error: "You cannot book a meeting with this person." };
   }
 
-  const slotCheck = await assertBookableSlot({
-    providerId: parsed.data.providerId,
-    start: scheduledAt,
-    durationMinutes: parsed.data.durationMinutes,
-  });
-  if (!slotCheck.ok) return { error: slotCheck.error };
-
-  const [provider, location, settings] = await Promise.all([
+  const [provider, location, settings, offer, venue] = await Promise.all([
     prisma.user.findFirst({
       where: {
         id: parsed.data.providerId,
         accountStatus: "ACTIVE",
+        providerPublished: true,
         OR: [{ role: "PROVIDER" }, { capabilities: { has: "PROVIDER" } }],
       },
       select: {
@@ -165,10 +159,33 @@ export async function createBookingAction(input: {
       },
     }),
     getPlatformSettings(),
+    parsed.data.offerId
+      ? prisma.meetingOffer.findFirst({
+          where: {
+            id: parsed.data.offerId,
+            providerId: parsed.data.providerId,
+            active: true,
+          },
+          select: { id: true, topic: true, priceCents: true, durationMinutes: true },
+        })
+      : Promise.resolve(null),
+    prisma.providerVenue.findFirst({
+      where: {
+        providerId: parsed.data.providerId,
+        meetingLocationId: parsed.data.meetingLocationId,
+        active: true,
+      },
+      select: { id: true },
+    }),
   ]);
 
   if (!provider) return { error: "That person is no longer available." };
-  if (!provider.topics.includes(parsed.data.topic)) {
+  if (parsed.data.offerId && !offer) {
+    return { error: "That meeting offer is no longer available." };
+  }
+  const topic = offer?.topic ?? parsed.data.topic;
+  const durationMinutes = offer?.durationMinutes ?? parsed.data.durationMinutes;
+  if (!provider.topics.includes(topic)) {
     return { error: "Please select one of their listed interests." };
   }
   if (!provider.contactPhone) {
@@ -179,23 +196,34 @@ export async function createBookingAction(input: {
   if (!location) {
     return { error: "Please choose an approved public meeting location." };
   }
+  if (!venue) {
+    return { error: "This person does not meet at that venue. Please choose one of their selected public venues." };
+  }
   if (!isPaymentConfigured()) {
     return { error: "Online payments are not configured yet. Please try again later." };
   }
 
   let cents: number;
   try {
-    cents = providerPriceCents(provider);
+    cents = offer?.priceCents ?? providerPriceCents(provider);
   } catch {
     return { error: "This provider has not set a meeting price yet." };
   }
 
+  await releaseExpiredPaymentHolds({ providerId: provider.id });
+  const slotCheck = await assertBookableSlot({
+    providerId: parsed.data.providerId,
+    start: scheduledAt,
+    durationMinutes,
+  });
+  if (!slotCheck.ok) return { error: slotCheck.error };
+
   const split = splitPayment(cents, settings.platformFeeBps);
   const topicRow = await prisma.topic.findFirst({
-    where: { name: parsed.data.topic, active: true },
+    where: { name: topic, active: true },
     select: { id: true },
   });
-  const ticks = occupancyTicks(scheduledAt, parsed.data.durationMinutes);
+  const ticks = occupancyTicks(scheduledAt, durationMinutes + slotCheck.bufferMinutes);
   if (ticks.length === 0) {
     return { error: "Invalid meeting duration." };
   }
@@ -216,8 +244,9 @@ export async function createBookingAction(input: {
         data: {
           memberId: session.user.id,
           providerId: provider.id,
-          topic: parsed.data.topic,
+          topic,
           topicId: topicRow?.id,
+          offerId: offer?.id,
           price: centsToMajor(split.totalAmountCents),
           priceCents: split.priceCents,
           platformFeeCents: split.platformFeeCents,
@@ -226,12 +255,13 @@ export async function createBookingAction(input: {
           currency: settings.currency || BOOKING_CURRENCY,
           scheduledAt,
           endsAt: slotCheck.end,
-          durationMinutes: parsed.data.durationMinutes,
+          durationMinutes,
           meetingLocationId: location.id,
           meetingDetails: `${location.name}, ${location.address}, ${location.city}`,
           status: "PENDING_PAYMENT",
           paymentStatus: "PENDING",
           paymentProvider: getConfiguredPaymentProvider(),
+          paymentExpiresAt: paymentHoldExpiresAt(),
           type: "MEETING",
           meetingRef,
         },
@@ -243,21 +273,11 @@ export async function createBookingAction(input: {
           providerId: provider.id,
           scheduledAt: tick,
           endsAt: slotCheck.end,
-          durationMinutes: parsed.data.durationMinutes,
+          durationMinutes,
         })),
       });
 
       return booking;
-    });
-
-    await prisma.notification.create({
-      data: {
-        userId: provider.id,
-        type: "BOOKING_REQUEST",
-        title: "New meeting request",
-        body: `${actor.name ?? "A member"} requested ${parsed.data.topic} on ${scheduledAt.toLocaleString()} (${parsed.data.durationMinutes} min) at ${location.name}. Ref ${result.meetingRef}. Confirmed after payment.`,
-        sessionId: result.id,
-      },
     });
 
     revalidatePath("/dashboard");
@@ -277,10 +297,14 @@ export async function createBookingAction(input: {
   }
 }
 
-export async function completeBookingAction(sessionId: string) {
+/**
+ * A meeting only reaches payout review when both people acknowledge it. This
+ * avoids one person unilaterally releasing money after an in-person meeting.
+ */
+export async function acknowledgeMeetingCompletionAction(sessionId: string) {
   const session = await auth();
-  if (!session?.user?.id || !isProvider(session.user)) {
-    return { error: "Only the booked provider can complete this meeting." };
+  if (!session?.user?.id) {
+    return { error: "You must be signed in to confirm a meeting." };
   }
 
   const actor = await prisma.user.findUnique({
@@ -288,21 +312,25 @@ export async function completeBookingAction(sessionId: string) {
     select: { accountStatus: true },
   });
   if (!actor || actor.accountStatus !== "ACTIVE") {
-    return { error: "Your account cannot complete meetings right now." };
+    return { error: "Your account cannot confirm meetings right now." };
   }
 
   const booking = await prisma.session.findUnique({ where: { id: sessionId } });
-  if (!booking || booking.providerId !== session.user.id || !booking.scheduledAt) {
+  if (!booking || !booking.scheduledAt) {
     return { error: "Booking not found." };
   }
-  if (!isCompletableStatus(booking.status)) {
-    return { error: "Only confirmed meetings can be completed." };
+  if (booking.memberId !== session.user.id && booking.providerId !== session.user.id) {
+    return { error: "Only meeting participants can confirm attendance." };
   }
-  if (booking.scheduledAt > new Date()) {
-    return { error: "You can complete the meeting after its scheduled start time." };
+  if (!["CONFIRMED", "PAID"].includes(booking.status)) {
+    return { error: "Only confirmed meetings can be marked as attended." };
   }
   if (booking.paymentStatus !== "PAID" && booking.paymentStatus !== "AUTHORIZED") {
     return { error: "This booking does not have a confirmed payment." };
+  }
+  const meetingEndsAt = booking.endsAt ?? new Date(booking.scheduledAt.getTime() + (booking.durationMinutes ?? 60) * 60_000);
+  if (meetingEndsAt > new Date()) {
+    return { error: "You can confirm attendance after the meeting's scheduled end time." };
   }
 
   const earnings =
@@ -314,21 +342,51 @@ export async function completeBookingAction(sessionId: string) {
   }
 
   try {
-    const completedAt = new Date();
-    const changed = await prisma.session.updateMany({
+    const acknowledgedAt = new Date();
+    const confirmationField = booking.memberId === session.user.id ? "memberCompletedAt" : "providerCompletedAt";
+    await prisma.session.updateMany({
       where: {
         id: booking.id,
         status: { in: ["CONFIRMED", "PAID"] },
         paymentStatus: { in: ["PAID", "AUTHORIZED"] },
       },
       data: {
-        status: "COMPLETED",
-        completedAt,
+        [confirmationField]: acknowledgedAt,
       },
     });
-    if (!changed.count) {
-      return { error: "This meeting was already completed or changed." };
+    const updated = await prisma.session.findUnique({ where: { id: booking.id } });
+    if (!updated) return { error: "Meeting not found." };
+    const bothConfirmed = Boolean(updated.memberCompletedAt && updated.providerCompletedAt);
+
+    if (!bothConfirmed) {
+      const waitingForId = booking.memberId === session.user.id ? booking.providerId : booking.memberId;
+      await prisma.notification.create({
+        data: {
+          userId: waitingForId,
+          type: "MEETING_COMPLETION_REQUEST",
+          title: "Please confirm meeting attendance",
+          body: `The other participant marked ${booking.meetingRef} as attended. Confirm only if the meeting took place as agreed.`,
+          sessionId: booking.id,
+        },
+      });
+      revalidatePath("/dashboard");
+      revalidatePath("/schedule");
+      revalidatePath(`/meetings/${booking.id}`);
+      return { success: true, completed: false, waitingForOther: true };
     }
+
+    const completedAt = new Date();
+    const payoutEligibleAt = new Date(completedAt.getTime() + 48 * 60 * 60 * 1000);
+    const changed = await prisma.session.updateMany({
+      where: {
+        id: booking.id,
+        status: { in: ["CONFIRMED", "PAID"] },
+        memberCompletedAt: { not: null },
+        providerCompletedAt: { not: null },
+      },
+      data: { status: "COMPLETED", completedAt, payoutEligibleAt },
+    });
+    if (!changed.count && updated.status !== "COMPLETED") return { error: "This meeting was already changed." };
 
     await prisma.providerPayout.upsert({
       where: { bookingId: booking.id },
@@ -344,10 +402,10 @@ export async function completeBookingAction(sessionId: string) {
 
     await prisma.notification.create({
       data: {
-        userId: booking.memberId,
-        type: "PAYMENT_RELEASED",
-        title: "Meeting completed",
-        body: `Your meeting (${booking.meetingRef}) is complete. The provider will be paid by Connected after review.`,
+        userId: booking.providerId,
+        type: "PAYOUT_READY",
+        title: "Meeting completed — payout review starts soon",
+        body: `${booking.meetingRef} was confirmed by both people. Connected can review the payout after the 48-hour safety window.`,
         sessionId: booking.id,
       },
     });
@@ -357,11 +415,16 @@ export async function completeBookingAction(sessionId: string) {
     revalidatePath("/bookings");
     revalidatePath("/admin/payouts");
     revalidatePath(`/meetings/${booking.id}`);
-    return { success: true };
+    return { success: true, completed: true, waitingForOther: false };
   } catch (error) {
-    console.error("Unable to complete booking", error);
-    return { error: "We could not complete this meeting. Please try again." };
+    console.error("Unable to confirm meeting attendance", error);
+    return { error: "We could not record your meeting confirmation. Please try again." };
   }
+}
+
+/** Kept as a compatibility alias for older clients. */
+export async function completeBookingAction(sessionId: string) {
+  return acknowledgeMeetingCompletionAction(sessionId);
 }
 
 export async function cancelBookingAction(sessionId: string) {

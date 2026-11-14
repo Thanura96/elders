@@ -16,6 +16,8 @@ interface BookingSessionCardProps {
     providerEarningsCents?: number | null;
     currency?: string | null;
     scheduledAt: Date | null;
+    endsAt?: Date | null;
+    durationMinutes?: number | null;
     status: string;
     paymentStatus: string;
   };
@@ -114,6 +116,8 @@ export default function BookingSessionCard({
           status={booking.status}
           paymentStatus={booking.paymentStatus}
           scheduledAt={booking.scheduledAt}
+          endsAt={booking.endsAt}
+          durationMinutes={booking.durationMinutes}
           viewerRole={viewerRole}
         />
       )}

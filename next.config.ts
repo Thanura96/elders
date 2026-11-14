@@ -1,6 +1,23 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
+const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+
+function configuredAppHost() {
+  if (!configuredAppUrl) return undefined;
+  try {
+    return new URL(configuredAppUrl).host;
+  } catch {
+    console.warn("NEXT_PUBLIC_APP_URL is not a valid URL; tunnel origins will not be allowed.");
+    return undefined;
+  }
+}
+
+// A tunnel terminates HTTPS before forwarding to the local Next.js server. In
+// development, explicitly trust only the configured app hostname so HMR and
+// Server Actions retain their origin protections.
+const trustedAppHost = configuredAppHost();
+const trustedAppOrigins = trustedAppHost ? [trustedAppHost] : [];
 
 // React needs 'unsafe-eval' in development for debugging (call stacks, etc.).
 // Production stays stricter and does not allow eval().
@@ -20,6 +37,12 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: trustedAppOrigins,
+  experimental: {
+    serverActions: {
+      allowedOrigins: trustedAppOrigins,
+    },
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 86_400,

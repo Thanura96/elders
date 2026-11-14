@@ -16,6 +16,16 @@ export async function markProviderPayoutPaidAction(input: {
     });
     if (!payout) return { error: "Payout not found." };
     if (payout.status === "PAID") return { error: "This payout is already marked paid." };
+    const booking = await prisma.session.findUnique({
+      where: { id: payout.bookingId },
+      select: { status: true, payoutEligibleAt: true },
+    });
+    if (!booking || booking.status !== "COMPLETED") {
+      return { error: "Only completed meetings can be paid out." };
+    }
+    if (!booking.payoutEligibleAt || booking.payoutEligibleAt > new Date()) {
+      return { error: "This payout is still in its 48-hour safety review window." };
+    }
 
     const paidAt = new Date();
     const updated = await prisma.providerPayout.updateMany({

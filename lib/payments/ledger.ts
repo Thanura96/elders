@@ -18,10 +18,15 @@ export async function recordPaymentEvent(input: {
   status: PaymentTransactionStatus;
   rawType: string;
 }): Promise<{ created: boolean }> {
+  const gatewayEventId = input.gatewayEventId.trim();
+  if (!gatewayEventId) {
+    throw new Error("Payment gateway events require a non-empty idempotency key.");
+  }
+
   try {
     await prisma.paymentTransaction.create({
       data: {
-        gatewayEventId: input.gatewayEventId,
+        gatewayEventId,
         bookingId: input.bookingId ?? undefined,
         provider: (input.provider ?? "PAYHERE") as PaymentProvider,
         orderId: input.orderId ?? undefined,

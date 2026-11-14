@@ -3,9 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { redirect, notFound } from "next/navigation";
 import BookingForm from "@/components/booking/BookingForm";
 import Button from "@/components/ui/button";
-import { formatCents, priceToCents, BOOKING_CURRENCY } from "@/lib/money";
+import { formatCents, BOOKING_CURRENCY, splitPayment } from "@/lib/money";
 import { hasCapability } from "@/lib/capabilities";
-import { getPlatformSettings, splitPayment } from "@/lib/platform";
+import { getPlatformSettings } from "@/lib/platform";
 import { isEitherBlocked } from "@/lib/blocking";
 import { PUBLIC_PROFILE_SELECT, toPublicProfile } from "@/lib/privacy";
 import { isPaymentConfigured } from "@/lib/payments";
@@ -17,7 +17,8 @@ interface BookingPageProps {
 export default async function BookingPage({ params }: BookingPageProps) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  if (!hasCapability(session.user, "MEMBER") && session.user.role !== "ADMIN") {
+  const actor = await prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true, capabilities: true } });
+  if (!actor || (!hasCapability(actor, "MEMBER") && actor.role !== "ADMIN")) {
     redirect("/dashboard");
   }
 
@@ -30,12 +31,13 @@ export default async function BookingPage({ params }: BookingPageProps) {
     where: {
       id: providerId,
       accountStatus: "ACTIVE",
+      providerPublished: true,
       OR: [{ role: "PROVIDER" }, { capabilities: { has: "PROVIDER" } }],
     },
     select: {
       ...PUBLIC_PROFILE_SELECT,
-      priceCents: true,
-      pricePerSession: true,
+      providerMinimumNoticeHours: true,
+      providerMaxBookingDays: true,
     },
   });
   if (!provider) notFound();
@@ -43,25 +45,27 @@ export default async function BookingPage({ params }: BookingPageProps) {
   const publicProvider = toPublicProfile(provider);
   const settings = await getPlatformSettings();
 
-  let priceCents: number | null = null;
-  try {
-    priceCents =
-      provider.priceCents ??
-      (provider.pricePerSession ? priceToCents(provider.pricePerSession) : null);
-  } catch {
-    priceCents = null;
-  }
-
-  const split =
-    priceCents !== null ? splitPayment(priceCents, settings.platformFeeBps) : null;
-
+  const [offers, venueMappings] = await Promise.all([
+    prisma.meetingOffer.findMany({
+      where: { providerId: provider.id, active: true },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, topic: true, title: true, description: true, priceCents: true, durationMinutes: true },
+    }),
+    prisma.providerVenue.findMany({
+      where: { providerId: provider.id, active: true },
+      select: { meetingLocationId: true },
+    }),
+  ]);
   const locations = await prisma.meetingLocation.findMany({
-    where: { active: true, approved: true },
+    where: { id: { in: venueMappings.map((venue) => venue.meetingLocationId) }, active: true, approved: true },
     orderBy: [{ city: "asc" }, { name: "asc" }],
     select: { id: true, name: true, address: true, city: true },
   });
 
-  const available = Boolean(split && isPaymentConfigured());
+  const startingPrice = offers.length
+    ? Math.min(...offers.map((offer) => offer.priceCents))
+    : null;
+  const available = Boolean(offers.length && locations.length && isPaymentConfigured());
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-7 px-5 py-10 sm:px-6 sm:py-14">
@@ -83,30 +87,29 @@ export default async function BookingPage({ params }: BookingPageProps) {
               Select from approved public venues. Confirmed booking details remain private until payment is verified.
             </p>
           </div>
-          {split && (
+          {startingPrice !== null && (
             <span className="text-2xl font-extrabold text-[#174b51]">
-              {formatCents(split.totalAmountCents, settings.currency || BOOKING_CURRENCY)}
+              From {formatCents(splitPayment(startingPrice, settings.platformFeeBps).totalAmountCents, settings.currency || BOOKING_CURRENCY)}
             </span>
           )}
         </div>
 
-        {available && split ? (
+        {available ? (
           <BookingForm
             providerId={provider.id}
             providerName={publicProvider.name}
-            topics={publicProvider.topics}
-            priceCents={split.priceCents}
-            platformFeeCents={split.platformFeeCents}
-            totalAmountCents={split.totalAmountCents}
+            offers={offers}
+            platformFeeBps={settings.platformFeeBps}
             currency={settings.currency || BOOKING_CURRENCY}
             locations={locations}
+            minimumNoticeHours={provider.providerMinimumNoticeHours}
+            maxBookingDays={provider.providerMaxBookingDays}
           />
         ) : (
           <div className="flex flex-col gap-4 rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
             <p className="text-xl font-extrabold">This person is not accepting paid bookings yet.</p>
             <p className="text-base leading-6">
-              They may still need a meeting price and weekly availability
-              {!isPaymentConfigured() ? ", or online payments may be offline" : ""}.
+              They may still need an active offer, a public venue, or online payments may be offline.
             </p>
             <Button href="/explore" variant="outline" className="self-start">
               Back to Discover People

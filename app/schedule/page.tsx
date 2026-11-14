@@ -9,9 +9,8 @@ import { isProvider } from "@/lib/capabilities";
 export default async function SchedulePage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  if (!isProvider(session.user)) redirect("/dashboard");
 
-  const [bookings, availability, me] = await Promise.all([
+  const [bookings, availability, exceptions, me, activeOfferCount] = await Promise.all([
     prisma.session.findMany({
       where: { providerId: session.user.id, scheduledAt: { not: null } },
       orderBy: { scheduledAt: "asc" },
@@ -20,11 +19,17 @@ export default async function SchedulePage() {
       where: { providerId: session.user.id },
       orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
     }),
+    prisma.availabilityException.findMany({
+      where: { providerId: session.user.id },
+      orderBy: { dateYmd: "asc" },
+    }),
     prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { timezone: true },
+      select: { timezone: true, role: true, capabilities: true },
     }),
+    prisma.meetingOffer.count({ where: { providerId: session.user.id, active: true } }),
   ]);
+  if (!me || !isProvider(me)) redirect("/dashboard");
 
   const memberIds = bookings.map((booking) => booking.memberId);
   const members = await prisma.user.findMany({
@@ -37,7 +42,7 @@ export default async function SchedulePage() {
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-7 px-5 py-10 sm:px-6 sm:py-14">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="flex flex-col gap-2">
-          <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#c66d3d]">Provider account</p>
+          <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#c66d3d]">Offer meetings</p>
           <h1 className="text-4xl font-extrabold tracking-tight text-zinc-900 sm:text-5xl">Availability & schedule</h1>
           <p className="text-lg leading-7 text-zinc-600">
             Set when you can meet in person, then manage paid bookings.
@@ -50,7 +55,9 @@ export default async function SchedulePage() {
 
       <AvailabilityManager
         initial={availability}
+        initialExceptions={exceptions}
         defaultTimezone={me?.timezone || "UTC"}
+        hasActiveOffer={activeOfferCount > 0}
       />
 
       <h2 className="text-2xl font-extrabold tracking-tight text-zinc-900">Upcoming & past meetings</h2>
@@ -69,6 +76,8 @@ export default async function SchedulePage() {
                 providerEarningsCents: booking.providerEarningsCents,
                 currency: booking.currency,
                 scheduledAt: booking.scheduledAt,
+                endsAt: booking.endsAt,
+                durationMinutes: booking.durationMinutes,
                 status: booking.status,
                 paymentStatus: booking.paymentStatus,
               }}

@@ -7,6 +7,7 @@ import { formatCents, BOOKING_CURRENCY } from "@/lib/money";
 import { hasCapability } from "@/lib/capabilities";
 import { CalendarDays, MapPin, ShieldCheck } from "lucide-react";
 import StatusBadge from "@/components/ui/StatusBadge";
+import PaymentConfirmationWaiter from "@/components/payment/PaymentConfirmationWaiter";
 
 interface PaymentPageProps {
   params: Promise<{ sessionId: string }>;
@@ -16,7 +17,8 @@ interface PaymentPageProps {
 export default async function PaymentPage({ params, searchParams }: PaymentPageProps) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  if (!hasCapability(session.user, "MEMBER") && session.user.role !== "ADMIN") {
+  const actor = await prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true, capabilities: true } });
+  if (!actor || (!hasCapability(actor, "MEMBER") && actor.role !== "ADMIN")) {
     redirect("/dashboard");
   }
 
@@ -59,8 +61,10 @@ export default async function PaymentPage({ params, searchParams }: PaymentPageP
         </dl>
         <dl className="rounded-xl border border-[#c8dfdc] bg-[#e5f1ef] p-4 text-sm"><div className="flex justify-between gap-4"><dt className="text-zinc-700">Meeting fee</dt><dd className="font-semibold text-zinc-900">{formatCents(booking.priceCents ?? Math.round((booking.price ?? 0) * 100), booking.currency || BOOKING_CURRENCY)}</dd></div>{booking.platformFeeCents != null && <div className="mt-2 flex justify-between gap-4"><dt className="text-zinc-700">Connected fee</dt><dd className="font-semibold text-zinc-900">{formatCents(booking.platformFeeCents, booking.currency || BOOKING_CURRENCY)}</dd></div>}<div className="mt-3 flex justify-between gap-4 border-t border-[#b8d9d5] pt-3 text-lg"><dt className="font-extrabold text-zinc-900">Total</dt><dd className="font-extrabold text-[#174b51]">{amountLabel}</dd></div></dl>
 
-        {awaitingPayment ? (
-          <PaymentForm sessionId={booking.id} amountLabel={amountLabel} />
+        {awaitingPayment && payment === "returning" ? (
+          <PaymentConfirmationWaiter />
+        ) : awaitingPayment ? (
+          <><PaymentForm sessionId={booking.id} amountLabel={amountLabel} /><p className="text-sm leading-6 text-zinc-600">To protect {provider?.name ?? "the provider"}&apos;s calendar, this time is released if payment is not verified within 20 minutes of reservation.</p></>
         ) : (
           <div className="rounded-xl border border-[#c8dfdc] bg-[#e5f1ef] p-5">
             <p className="text-xl font-extrabold text-zinc-900">

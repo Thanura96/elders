@@ -4,6 +4,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_BOOKING_STATUSES } from "@/lib/booking-policy";
+import { releaseExpiredPaymentHolds } from "@/lib/booking-holds";
 
 export const ALLOWED_DURATIONS = [30, 45, 60, 90, 120] as const;
 export type AllowedDuration = (typeof ALLOWED_DURATIONS)[number];
@@ -94,6 +95,20 @@ export function getZonedHm(date: Date, timeZone: string): string {
   return `${parts.hour}:${parts.minute}`;
 }
 
+export function getZonedYmd(date: Date, timeZone: string): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value])
+  );
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 export function rangesOverlap(
   aStart: Date,
   aEnd: Date,
@@ -137,6 +152,7 @@ export async function isWithinProviderAvailability(input: {
   providerId: string;
   start: Date;
   end: Date;
+  bufferMinutes?: number;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const windows = await prisma.providerAvailability.findMany({
     where: { providerId: input.providerId, active: true },
@@ -149,13 +165,27 @@ export async function isWithinProviderAvailability(input: {
     };
   }
 
+  const timezone = windows[0]!.timezone;
+  const dateYmd = getZonedYmd(input.start, timezone);
+  const exception = await prisma.availabilityException.findUnique({
+    where: { providerId_dateYmd: { providerId: input.providerId, dateYmd } },
+    select: { id: true },
+  });
+  if (exception) {
+    return { ok: false, error: "This person is unavailable on that date." };
+  }
+
+  const endWithBuffer = new Date(
+    input.end.getTime() + (input.bufferMinutes ?? 0) * 60_000
+  );
+
   // Group by timezone — typically one TZ per provider
   for (const window of windows) {
     const day = getZonedDayOfWeek(input.start, window.timezone);
     if (day !== window.dayOfWeek) continue;
 
     const startHm = getZonedHm(input.start, window.timezone);
-    const endHm = getZonedHm(input.end, window.timezone);
+    const endHm = getZonedHm(endWithBuffer, window.timezone);
     const startMin = hmToMinutes(startHm);
     const endMin = hmToMinutes(endHm);
     const winStart = hmToMinutes(window.startTime);
@@ -188,7 +218,10 @@ export async function assertBookableSlot(input: {
   start: Date;
   durationMinutes: number;
   excludeSessionId?: string;
-}): Promise<{ ok: true; end: Date } | { ok: false; error: string }> {
+}): Promise<
+  { ok: true; end: Date; bufferMinutes: number; reservedUntil: Date }
+  | { ok: false; error: string }
+> {
   if (!ALLOWED_DURATIONS.includes(input.durationMinutes as AllowedDuration)) {
     return { ok: false, error: "Choose a valid meeting duration." };
   }
@@ -197,10 +230,38 @@ export async function assertBookableSlot(input: {
   }
 
   const end = new Date(input.start.getTime() + input.durationMinutes * 60_000);
+  const providerSettings = await prisma.user.findUnique({
+    where: { id: input.providerId },
+    select: {
+      providerMinimumNoticeHours: true,
+      providerMaxBookingDays: true,
+      providerBufferMinutes: true,
+    },
+  });
+  if (!providerSettings) return { ok: false, error: "This person is no longer available." };
+  const minimumNoticeHours = Math.max(0, providerSettings.providerMinimumNoticeHours ?? 0);
+  const maxBookingDays = Math.max(1, providerSettings.providerMaxBookingDays ?? 60);
+  const bufferMinutes = Math.max(0, providerSettings.providerBufferMinutes ?? 0);
+  const earliest = Date.now() + minimumNoticeHours * 60 * 60 * 1000;
+  if (input.start.getTime() < earliest) {
+    return {
+      ok: false,
+      error:
+        minimumNoticeHours === 1
+          ? "This person needs at least 1 hour of notice."
+          : `This person needs at least ${minimumNoticeHours} hours of notice.`,
+    };
+  }
+  const latest = new Date();
+  latest.setUTCDate(latest.getUTCDate() + maxBookingDays);
+  if (input.start > latest) {
+    return { ok: false, error: `This person accepts bookings up to ${maxBookingDays} days ahead.` };
+  }
   const availability = await isWithinProviderAvailability({
     providerId: input.providerId,
     start: input.start,
     end,
+    bufferMinutes,
   });
   if (!availability.ok) return availability;
 
@@ -216,7 +277,7 @@ export async function assertBookableSlot(input: {
 
   // Also check discrete occupancy ticks (race-safe unique index target).
   const { occupancyTicks } = await import("@/lib/booking-slots");
-  const ticks = occupancyTicks(input.start, input.durationMinutes);
+  const ticks = occupancyTicks(input.start, input.durationMinutes + bufferMinutes);
   const taken = await prisma.bookingSlot.findFirst({
     where: {
       providerId: input.providerId,
@@ -229,7 +290,12 @@ export async function assertBookableSlot(input: {
     return { ok: false, error: "That time overlaps an existing booking." };
   }
 
-  return { ok: true, end };
+  return {
+    ok: true,
+    end,
+    bufferMinutes,
+    reservedUntil: new Date(end.getTime() + bufferMinutes * 60_000),
+  };
 }
 
 /** Build open start times for a provider on a given YYYY-MM-DD (provider TZ). */
@@ -238,6 +304,7 @@ export async function listOpenSlotsForDate(input: {
   dateYmd: string;
   durationMinutes: number;
 }): Promise<{ timezone: string; slots: string[] }> {
+  await releaseExpiredPaymentHolds({ providerId: input.providerId });
   const windows = await prisma.providerAvailability.findMany({
     where: { providerId: input.providerId, active: true },
   });

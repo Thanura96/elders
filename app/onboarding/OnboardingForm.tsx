@@ -80,7 +80,7 @@ export default function OnboardingForm({ user }: OnboardingFormProps) {
           image: data.image,
         });
         router.refresh();
-        setTimeout(() => router.push("/explore"), 800);
+        setTimeout(() => router.push(isProvider(user) ? "/offer" : "/explore"), 800);
       }
     } catch (err) {
       console.error(err);

@@ -174,7 +174,10 @@ export class PayHereGateway implements PaymentGateway {
       amountCents,
       currency: currency.toLowerCase(),
       status,
-      eventId: `payhere:${paymentId}:${statusCode}`,
+      // payment_id is supplied by PayHere for completed payments. Scope the
+      // fallback to order_id as well, so a malformed-but-signed callback never
+      // shares an idempotency key with another booking.
+      eventId: `payhere:${paymentId || `order:${orderId}`}:${statusCode}`,
       raw: payload,
     };
   }

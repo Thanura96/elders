@@ -52,18 +52,19 @@ export default function AppNavbar({ user }: AppNavbarProps) {
     { href: "/explore", label: "Discover People", icon: Compass },
     { href: "/#how-it-works", label: "How It Works" },
     { href: "/topics", label: "Topics" },
-    { href: "/onboarding", label: "Become a Provider", icon: HandHeart },
+    { href: "/offer", label: "Offer Meetings", icon: HandHeart },
   ];
   const memberLinks: NavItem[] = [
     { href: "/explore", label: "Discover People", icon: Compass },
     { href: "/bookings", label: "My Meetings", icon: CalendarDays },
+    { href: "/offer", label: provider ? "My Offers" : "Offer Meetings", icon: HandHeart },
     ...(provider
       ? [
-          { href: "/schedule", label: "Availability", icon: Settings2 },
-          { href: "/earnings", label: "Earnings", icon: Wallet },
+          { href: "/schedule", label: "My Availability", icon: Settings2 },
+          { href: "/earnings", label: "My Earnings", icon: Wallet },
         ]
       : []),
-    { href: "/dashboard", label: "Profile", icon: LayoutDashboard },
+    { href: "/dashboard", label: "My Activity", icon: LayoutDashboard },
   ];
   const links = user ? memberLinks : publicLinks;
 

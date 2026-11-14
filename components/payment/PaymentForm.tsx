@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { LoaderCircle, LockKeyhole } from "lucide-react";
 import Button from "@/components/ui/button";
 
@@ -18,7 +18,6 @@ export default function PaymentForm({ sessionId }: PaymentFormProps) {
     formFields?: Record<string, string>;
     redirectUrl?: string;
   } | null>(null);
-  const autoSubmitted = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,13 +56,6 @@ export default function PaymentForm({ sessionId }: PaymentFormProps) {
       cancelled = true;
     };
   }, [sessionId]);
-
-  useEffect(() => {
-    if (!checkout?.formAction || !checkout.formFields || autoSubmitted.current) return;
-    autoSubmitted.current = true;
-    const form = document.getElementById("payhere-checkout-form") as HTMLFormElement | null;
-    form?.submit();
-  }, [checkout]);
 
   const payNow = () => {
     if (!checkout) return;

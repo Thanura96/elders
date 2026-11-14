@@ -14,6 +14,7 @@ import { csrfErrorResponse, getClientIdentifier, hasSameOrigin } from "@/lib/sec
 import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { hasCapability } from "@/lib/capabilities";
 import { getPlatformSettings } from "@/lib/platform";
+import { isPaymentHoldExpired, paymentHoldExpiresAt, releaseExpiredPaymentHolds } from "@/lib/booking-holds";
 
 export const runtime = "nodejs";
 
@@ -24,10 +25,7 @@ function appOrigin(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!hasSameOrigin(request)) return csrfErrorResponse();
   const session = await auth();
-  if (
-    !session?.user?.id ||
-    (!hasCapability(session.user, "MEMBER") && session.user.role !== "ADMIN")
-  ) {
+  if (!session?.user?.id) {
     return NextResponse.json({ error: "Only members can pay for a booking." }, { status: 403 });
   }
 
@@ -66,6 +64,13 @@ export async function POST(request: NextRequest) {
       { status: 409 }
     );
   }
+  if (isPaymentHoldExpired(booking.paymentExpiresAt)) {
+    await releaseExpiredPaymentHolds();
+    return NextResponse.json(
+      { error: "This payment window expired. Please choose another available time." },
+      { status: 410 }
+    );
+  }
 
   const amount =
     booking.totalAmountCents ??
@@ -77,9 +82,9 @@ export async function POST(request: NextRequest) {
 
   const member = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { accountStatus: true, email: true, name: true, contactPhone: true },
+    select: { accountStatus: true, email: true, name: true, contactPhone: true, role: true, capabilities: true },
   });
-  if (!member || member.accountStatus !== "ACTIVE") {
+  if (!member || member.accountStatus !== "ACTIVE" || (!hasCapability(member, "MEMBER") && member.role !== "ADMIN")) {
     return NextResponse.json({ error: "Your account cannot make payments." }, { status: 403 });
   }
 
@@ -101,6 +106,7 @@ export async function POST(request: NextRequest) {
     booking.paymentOrderId && booking.paymentStatus === "PENDING"
       ? booking.paymentOrderId
       : buildPaymentOrderId(booking.id, booking.paymentOrderId ? 1 : 0);
+  const paymentExpiresAt = booking.paymentExpiresAt ?? paymentHoldExpiresAt();
 
   try {
     const checkout = await gateway.createPayment({
@@ -132,6 +138,7 @@ export async function POST(request: NextRequest) {
         paymentStatus: "PENDING",
         status: "PENDING_PAYMENT",
         currency,
+        paymentExpiresAt,
       },
     });
 
@@ -155,6 +162,7 @@ export async function POST(request: NextRequest) {
       bookingReference: booking.meetingRef,
       amountCents: amount,
       currency,
+      paymentExpiresAt: paymentExpiresAt.toISOString(),
     });
   } catch (error) {
     console.error("Unable to create payment", error);

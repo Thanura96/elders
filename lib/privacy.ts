@@ -13,6 +13,8 @@ export const PUBLIC_PROFILE_SELECT = {
   pricePerSession: true,
   priceCents: true,
   availabilityNote: true,
+  providerPublished: true,
+  providerServiceArea: true,
   timezone: true,
   role: true,
   capabilities: true,
@@ -35,6 +37,8 @@ export type PublicProfile = {
   pricePerSession: number | null;
   priceCents: number | null;
   availabilityNote: string | null;
+  providerPublished: boolean;
+  providerServiceArea: string | null;
   timezone: string;
   role: string;
   capabilities: string[];
@@ -52,6 +56,8 @@ export function toPublicProfile<T extends PublicProfile>(user: T): PublicProfile
     pricePerSession: user.pricePerSession,
     priceCents: user.priceCents,
     availabilityNote: user.availabilityNote,
+    providerPublished: user.providerPublished,
+    providerServiceArea: user.providerServiceArea,
     timezone: user.timezone,
     role: user.role,
     capabilities: user.capabilities,

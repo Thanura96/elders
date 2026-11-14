@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { BOOKING_CURRENCY } from "@/lib/money";
 import { recordPaymentEvent } from "@/lib/payments/ledger";
 import type { PaymentProviderName, VerifyPaymentResult } from "@/lib/payments/types";
+import { isPaymentHoldExpired } from "@/lib/booking-holds";
 
 /**
  * Confirm a booking after server-side payment verification.
@@ -51,7 +52,43 @@ export async function confirmBookingFromVerifiedPayment(input: {
     rawType: "payment.verified",
   });
   if (!created) {
-    return { confirmed: true as const, duplicate: true as const };
+    // The unique, string-only Mongo index claimed this event in another request.
+    // Confirm it belongs to this booking before allowing a retry to resume a
+    // partially completed webhook (for example, if the first request stopped
+    // after writing the ledger row but before updating the booking).
+    const recordedEvent = await prisma.paymentTransaction.findFirst({
+      where: { gatewayEventId: verification.eventId },
+      select: { bookingId: true },
+    });
+    if (recordedEvent?.bookingId !== booking.id) {
+      return {
+        confirmed: booking.status === "CONFIRMED",
+        duplicate: true as const,
+        reason: "Payment was already recorded for review.",
+      };
+    }
+  }
+
+  if (isPaymentHoldExpired(booking.paymentExpiresAt)) {
+    await prisma.notification.createMany({
+      data: [
+        {
+          userId: booking.memberId,
+          type: "PAYMENT_EXPIRED",
+          title: "Payment needs support review",
+          body: `Payment for ${booking.meetingRef} arrived after its time reservation expired. Please contact Connected support before making another booking.`,
+          sessionId: booking.id,
+        },
+        {
+          userId: booking.providerId,
+          type: "PAYMENT_EXPIRED",
+          title: "Late payment needs review",
+          body: `A payment for ${booking.meetingRef} arrived after the reservation expired. Connected will review it before confirming anything.`,
+          sessionId: booking.id,
+        },
+      ],
+    });
+    return { confirmed: false as const, expired: true as const, reason: "Payment arrived after the reservation expired." };
   }
 
   const confirmedAt = new Date();
@@ -68,6 +105,7 @@ export async function confirmBookingFromVerifiedPayment(input: {
       paymentExternalId: verification.externalId,
       paymentAuthorizedAt: confirmedAt,
       confirmedAt,
+      paymentExpiresAt: null,
     },
   });
 
@@ -99,5 +137,5 @@ export async function confirmBookingFromVerifiedPayment(input: {
     });
   }
 
-  return { confirmed: true as const, duplicate: false as const };
+  return { confirmed: true as const, duplicate: !created };
 }

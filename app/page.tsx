@@ -33,12 +33,17 @@ export default async function HomePage() {
   const session = await auth();
   if (session?.user) redirect("/explore");
   const providers = await prisma.user.findMany({
-    where: { accountStatus: "ACTIVE", bio: { not: null }, OR: [{ role: "PROVIDER" }, { capabilities: { has: "PROVIDER" } }] },
+    where: { accountStatus: "ACTIVE", bio: { not: null }, providerPublished: true, OR: [{ role: "PROVIDER" }, { capabilities: { has: "PROVIDER" } }] },
     select: PUBLIC_PROFILE_SELECT,
     orderBy: { createdAt: "desc" },
     take: 3,
   });
-  const ratings = await getAverageRatings(providers.map((provider) => provider.id));
+  const [ratings, offers] = await Promise.all([
+    getAverageRatings(providers.map((provider) => provider.id)),
+    prisma.meetingOffer.findMany({ where: { providerId: { in: providers.map((provider) => provider.id) }, active: true }, select: { providerId: true, priceCents: true } }),
+  ]);
+  const offersByProvider = new Map<string, number[]>();
+  for (const offer of offers) offersByProvider.set(offer.providerId, [...(offersByProvider.get(offer.providerId) ?? []), offer.priceCents]);
 
   return (
     <main className="flex-1 overflow-hidden">
@@ -57,7 +62,7 @@ export default async function HomePage() {
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button href="/explore" size="lg" className="sm:min-w-48">Discover People <ArrowRight className="ml-2 h-5 w-5" aria-hidden="true" /></Button>
-              <Button href="/onboarding" variant="outline" size="lg" className="sm:min-w-48">Become a Provider</Button>
+              <Button href="/offer" variant="outline" size="lg" className="sm:min-w-48">Offer Meetings</Button>
             </div>
             <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-zinc-600">
               <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#1d5c63]" aria-hidden="true" /> Approved public venues</span>
@@ -109,7 +114,7 @@ export default async function HomePage() {
 
       {providers.length > 0 && <section className="mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-20" aria-labelledby="people-heading">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm font-bold uppercase tracking-[0.14em] text-[#c66d3d]">Meet around what matters</p><h2 id="people-heading" className="mt-2 text-3xl font-extrabold tracking-tight text-zinc-900 sm:text-4xl">People you may enjoy meeting</h2></div><Link href="/explore" className="text-sm font-bold text-[#174b51] underline underline-offset-4 hover:text-[#c66d3d]">Discover all people</Link></div>
-        <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">{providers.map((provider) => <PersonCard key={provider.id} id={provider.id} name={provider.name} bio={provider.bio} topics={provider.topics} languages={provider.languages} location={provider.location} image={provider.image} pricePerSession={provider.pricePerSession} averageRating={ratings.get(provider.id) ?? null} availabilityNote={provider.availabilityNote} />)}</div>
+        <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">{providers.map((provider) => { const prices = offersByProvider.get(provider.id) ?? []; const startingPrice = prices.length ? Math.min(...prices) : null; return <PersonCard key={provider.id} id={provider.id} name={provider.name} bio={provider.bio} topics={provider.topics} languages={provider.languages} location={provider.location} image={provider.image} priceCents={startingPrice} offerCount={prices.length} averageRating={ratings.get(provider.id) ?? null} availabilityNote={provider.availabilityNote} />; })}</div>
       </section>}
 
       <section id="how-it-works" className="mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-20" aria-labelledby="how-heading">
@@ -147,8 +152,8 @@ export default async function HomePage() {
         <div className="rounded-2xl border border-[#c8dfdc] bg-[#e5f1ef] px-6 py-10 sm:px-10 sm:py-12">
           <p className="text-sm font-bold uppercase tracking-[0.14em] text-[#174b51]">Share what you love</p>
           <div className="mt-3 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div><h2 className="text-3xl font-extrabold tracking-tight text-zinc-900 sm:text-4xl">Turn your interests into meaningful meetings.</h2><p className="mt-3 max-w-2xl text-lg leading-7 text-zinc-700">Create a provider profile, choose your topics and availability, and meet people in safe public places.</p></div>
-            <Button href="/onboarding" size="lg" className="shrink-0">Become a Provider <ArrowRight className="ml-2 h-5 w-5" aria-hidden="true" /></Button>
+            <div><h2 className="text-3xl font-extrabold tracking-tight text-zinc-900 sm:text-4xl">Turn your interests into meaningful meetings.</h2><p className="mt-3 max-w-2xl text-lg leading-7 text-zinc-700">Use the same Connected account to discover others and offer your own topic-based meetings in safe public places.</p></div>
+            <Button href="/offer" size="lg" className="shrink-0">Offer Meetings <ArrowRight className="ml-2 h-5 w-5" aria-hidden="true" /></Button>
           </div>
         </div>
       </section>

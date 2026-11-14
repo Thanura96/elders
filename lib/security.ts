@@ -21,10 +21,26 @@ export function getClientIdentifier(request: NextRequest) {
   return hashIdentifier(ip);
 }
 
+function configuredAppOrigin() {
+  const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!configuredUrl) return null;
+
+  try {
+    return new URL(configuredUrl).origin;
+  } catch {
+    return null;
+  }
+}
+
 export function hasSameOrigin(request: NextRequest) {
   const origin = request.headers.get("origin");
   if (!origin) return process.env.NODE_ENV !== "production";
-  return origin === request.nextUrl.origin;
+
+  // Tunnels terminate HTTPS before proxying to localhost, so nextUrl can
+  // legitimately describe the internal origin. Keep the usual same-origin
+  // check and additionally allow only the canonical public app origin from
+  // configuration; never trust an arbitrary forwarded Origin header.
+  return origin === request.nextUrl.origin || origin === configuredAppOrigin();
 }
 
 export function csrfErrorResponse() {

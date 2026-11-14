@@ -19,6 +19,9 @@ import { normalizeContactPhone } from "@/lib/validations/contact";
 import { PUBLIC_PROFILE_SELECT } from "@/lib/privacy";
 import { payhereCheckoutHash, payhereNotifyHash } from "@/lib/payments/providers/payhere";
 import { buildPaymentOrderId } from "@/lib/payments/ledger";
+import { PAYMENT_HOLD_MINUTES, isPaymentHoldExpired, paymentHoldExpiresAt } from "@/lib/booking-holds";
+import { hasSameOrigin } from "@/lib/security";
+import { NextRequest } from "next/server";
 
 describe("splitPayment (fee-on-top LKR model)", () => {
   it("adds platform fee on top of provider price", () => {
@@ -76,6 +79,48 @@ describe("payment order ids", () => {
   it("builds deterministic order ids", () => {
     expect(buildPaymentOrderId("abc123")).toBe("CON-abc123");
     expect(buildPaymentOrderId("abc123", 1)).toBe("CON-abc123-r1");
+  });
+});
+
+describe("payment reservation holds", () => {
+  it("creates a bounded 20-minute hold and expires exactly at the boundary", () => {
+    const now = new Date("2026-08-15T10:00:00.000Z");
+    const expiresAt = paymentHoldExpiresAt(now);
+    expect(PAYMENT_HOLD_MINUTES).toBe(20);
+    expect(expiresAt.toISOString()).toBe("2026-08-15T10:20:00.000Z");
+    expect(isPaymentHoldExpired(expiresAt, new Date("2026-08-15T10:19:59.999Z"))).toBe(false);
+    expect(isPaymentHoldExpired(expiresAt, expiresAt)).toBe(true);
+  });
+});
+
+describe("tunnel-aware request origin verification", () => {
+  const originalAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+
+  function restoreAppUrl() {
+    if (originalAppUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+    else process.env.NEXT_PUBLIC_APP_URL = originalAppUrl;
+  }
+
+  it("allows the configured public tunnel origin when Next sees localhost", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://connected-dev.example";
+    const request = new NextRequest("http://localhost:3000/api/payments/create", {
+      method: "POST",
+      headers: { origin: "https://connected-dev.example" },
+    });
+
+    expect(hasSameOrigin(request)).toBe(true);
+    restoreAppUrl();
+  });
+
+  it("rejects an unrelated origin", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://connected-dev.example";
+    const request = new NextRequest("http://localhost:3000/api/payments/create", {
+      method: "POST",
+      headers: { origin: "https://untrusted.example" },
+    });
+
+    expect(hasSameOrigin(request)).toBe(false);
+    restoreAppUrl();
   });
 });
 

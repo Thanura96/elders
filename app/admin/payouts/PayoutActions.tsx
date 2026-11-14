@@ -11,9 +11,10 @@ import {
 interface Props {
   payoutId: string;
   status: string;
+  payoutEligibleAt?: Date | null;
 }
 
-export default function PayoutActions({ payoutId, status }: Props) {
+export default function PayoutActions({ payoutId, status, payoutEligibleAt }: Props) {
   const { toast } = useToast();
   const [notes, setNotes] = useState("");
   const [pending, startTransition] = useTransition();
@@ -21,6 +22,7 @@ export default function PayoutActions({ payoutId, status }: Props) {
   if (status === "PAID") {
     return <span className="text-sm font-bold text-green-800">Paid</span>;
   }
+  const canMarkPaid = Boolean(payoutEligibleAt && payoutEligibleAt <= new Date());
 
   return (
     <div className="flex flex-col gap-2 min-w-[220px]">
@@ -35,7 +37,7 @@ export default function PayoutActions({ payoutId, status }: Props) {
         <Button
           type="button"
           size="md"
-          disabled={pending}
+          disabled={pending || !canMarkPaid}
           onClick={() =>
             startTransition(async () => {
               const result = await markProviderPayoutPaidAction({ payoutId, notes });
@@ -44,7 +46,7 @@ export default function PayoutActions({ payoutId, status }: Props) {
             })
           }
         >
-          Mark paid
+          {canMarkPaid ? "Mark paid" : "Safety review active"}
         </Button>
         <Button
           type="button"

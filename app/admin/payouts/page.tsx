@@ -55,7 +55,7 @@ export default async function AdminPayoutsPage() {
   const bookingIds = [...pending, ...history].map((p) => p.bookingId);
   const bookings = await prisma.session.findMany({
     where: { id: { in: bookingIds } },
-    select: { id: true, meetingRef: true, topic: true, completedAt: true },
+    select: { id: true, meetingRef: true, topic: true, completedAt: true, payoutEligibleAt: true },
   });
   const bookingById = new Map(bookings.map((b) => [b.id, b]));
 
@@ -122,9 +122,9 @@ export default async function AdminPayoutsPage() {
                     <td className="p-4 font-black">
                       {formatCents(payout.amountCents, payout.currency || BOOKING_CURRENCY)}
                     </td>
-                    <td className="p-4 font-semibold">{payout.createdAt.toLocaleString()}</td>
+                    <td className="p-4 font-semibold">{booking?.payoutEligibleAt && booking.payoutEligibleAt > new Date() ? `Review until ${booking.payoutEligibleAt.toLocaleString()}` : payout.createdAt.toLocaleString()}</td>
                     <td className="p-4">
-                      <PayoutActions payoutId={payout.id} status={payout.status} />
+                      <PayoutActions payoutId={payout.id} status={payout.status} payoutEligibleAt={booking?.payoutEligibleAt} />
                     </td>
                   </tr>
                 );

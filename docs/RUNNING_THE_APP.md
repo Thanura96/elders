@@ -47,7 +47,7 @@ PayHere notify URL (configure in PayHere dashboard / checkout payload):
 
 `https://YOUR_PUBLIC_HOST/api/webhooks/payhere`
 
-For local notify testing, expose the app with a tunnel (ngrok, Cloudflare Tunnel, etc.) and set `NEXT_PUBLIC_APP_URL` to that HTTPS URL.
+For local notify testing, expose the app with a tunnel (ngrok, Cloudflare Tunnel, etc.) and set `NEXT_PUBLIC_APP_URL` to that HTTPS URL. Restart `npm run dev`, then open the tunnel URL in the browser. The configured host is the only tunnel origin allowed for development HMR and Server Actions.
 
 Optional uploads:
 

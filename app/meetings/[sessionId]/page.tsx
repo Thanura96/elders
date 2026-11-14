@@ -9,6 +9,7 @@ import BookingActionButtons from "@/components/booking/BookingActionButtons";
 import ReviewForm from "@/components/booking/ReviewForm";
 import ReportUserButton from "@/components/moderation/ReportUserButton";
 import StatusBadge from "@/components/ui/StatusBadge";
+import BookingMessageThread from "@/components/booking/BookingMessageThread";
 
 interface MeetingDetailsPageProps { params: Promise<{ sessionId: string }> }
 const CONFIRMED_STATUSES = new Set(["CONFIRMED", "PAID", "COMPLETED", "REFUND_PENDING", "REFUNDED", "NO_SHOW", "DISPUTED"]);
@@ -33,6 +34,14 @@ export default async function MeetingDetailsPage({ params }: MeetingDetailsPageP
     prisma.review.findMany({ where: { sessionId: booking.id }, select: { reviewerId: true } }),
   ]);
   if (!member || !provider) notFound();
+  const bookingMessages = canSeePrivate && isParticipant
+    ? await prisma.bookingMessage.findMany({
+        where: { sessionId: booking.id },
+        orderBy: { createdAt: "asc" },
+        take: 100,
+        select: { id: true, senderId: true, body: true, createdAt: true },
+      })
+    : [];
   const other = viewer.id === booking.memberId ? provider : member;
   const viewerRole = viewer.id === booking.providerId ? "PROVIDER" : "MEMBER" as const;
   const canReview = booking.status === "COMPLETED" && isParticipant && !reviews.some((review) => review.reviewerId === viewer.id) && !isAdmin;
@@ -65,9 +74,11 @@ export default async function MeetingDetailsPage({ params }: MeetingDetailsPageP
         <section className="rounded-2xl border border-amber-300 bg-amber-50 p-5 sm:p-6"><h2 className="text-xl font-extrabold text-amber-950">Private details locked</h2><p className="mt-2 text-base leading-6 text-amber-950">Venue address and contact information appear after payment is confirmed.</p>{["PENDING", "PENDING_PAYMENT"].includes(booking.status) && viewer.id === booking.memberId && <Button href={`/payments/${booking.id}`} className="mt-4" size="lg">Complete payment</Button>}</section>
       )}
 
+      {canSeePrivate && isParticipant && <BookingMessageThread sessionId={booking.id} viewerId={viewer.id} initialMessages={bookingMessages.map((message) => ({ id: message.id, senderId: message.senderId, senderName: message.senderId === member.id ? member.name : provider.name, body: message.body, createdAt: message.createdAt.toISOString() }))} />}
+
       <section className="flex gap-3 rounded-2xl border border-[#c8dfdc] bg-[#e5f1ef] p-5"><Shield className="h-6 w-6 shrink-0 text-[#174b51]" aria-hidden="true" /><div><h2 className="text-xl font-extrabold text-zinc-900">Meeting Safety Tips</h2><ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-zinc-700"><li>Meet in the approved public location.</li><li>Let someone you trust know where you are going.</li><li>Do not share home addresses or banking details.</li><li>Leave if you feel unsafe — cancel and report in Connected.</li></ul></div></section>
 
-      {isParticipant && <div className="flex flex-col flex-wrap gap-3 sm:flex-row"><BookingActionButtons sessionId={booking.id} status={booking.status} paymentStatus={booking.paymentStatus} scheduledAt={booking.scheduledAt} viewerRole={viewerRole} /><ReportUserButton sessionId={booking.id} reportedUserId={other.id} reportedUserName={other.name} /><Button href="/dashboard" variant="outline">Back to dashboard</Button></div>}
+      {isParticipant && <div className="flex flex-col flex-wrap gap-3 sm:flex-row"><BookingActionButtons sessionId={booking.id} status={booking.status} paymentStatus={booking.paymentStatus} scheduledAt={booking.scheduledAt} endsAt={booking.endsAt} durationMinutes={booking.durationMinutes} viewerRole={viewerRole} /><ReportUserButton sessionId={booking.id} reportedUserId={other.id} reportedUserName={other.name} /><Button href="/dashboard" variant="outline">Back to dashboard</Button></div>}
       {canReview && <ReviewForm sessionId={booking.id} otherPersonName={other.name} />}
       {isAdmin && <p className="text-sm font-semibold text-zinc-500">Viewing as admin. <Link href="/admin/sessions" className="underline">Admin meetings</Link></p>}
     </main>

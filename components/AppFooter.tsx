@@ -5,11 +5,11 @@ import { PRODUCT_NAME } from "@/constants/topics";
 const links = [
   { label: "About", href: "/" },
   { label: "How It Works", href: "/#how-it-works" },
-  { label: "Safety", href: "/#safety" },
-  { label: "Privacy", href: "/" },
-  { label: "Terms", href: "/" },
-  { label: "Refund Policy", href: "/" },
-  { label: "Contact", href: "/" },
+  { label: "Safety", href: "/safety" },
+  { label: "Privacy", href: "/privacy" },
+  { label: "Terms", href: "/terms" },
+  { label: "Refund Policy", href: "/cancellations" },
+  { label: "Safety guidance", href: "/safety" },
 ];
 
 export default function AppFooter() {

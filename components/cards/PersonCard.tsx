@@ -12,6 +12,8 @@ export interface PersonCardProps {
   location?: string | null;
   image?: string | null;
   pricePerSession?: number | null;
+  priceCents?: number | null;
+  offerCount?: number;
   averageRating?: number | null;
   matchScore?: number;
   availabilityNote?: string | null;
@@ -27,6 +29,8 @@ export default function PersonCard({
   location,
   image,
   pricePerSession,
+  priceCents,
+  offerCount,
   averageRating,
   matchScore,
   availabilityNote,
@@ -67,7 +71,8 @@ export default function PersonCard({
       <div className="mt-auto flex items-end justify-between gap-3 pt-5">
         <div>
           <p className="text-xs font-bold uppercase tracking-wide text-zinc-500">Starting at</p>
-          <p className="mt-0.5 text-lg font-extrabold text-zinc-900">{typeof pricePerSession === "number" && pricePerSession > 0 ? formatCents(Math.round(pricePerSession * 100), BOOKING_CURRENCY) : "Ask provider"}</p>
+          <p className="mt-0.5 text-lg font-extrabold text-zinc-900">{typeof priceCents === "number" && priceCents > 0 ? formatCents(priceCents, BOOKING_CURRENCY) : typeof pricePerSession === "number" && pricePerSession > 0 ? formatCents(Math.round(pricePerSession * 100), BOOKING_CURRENCY) : "Ask provider"}</p>
+          {offerCount && <p className="mt-1 text-xs font-semibold text-zinc-500">{offerCount} {offerCount === 1 ? "meeting offer" : "meeting offers"}</p>}
         </div>
         {typeof matchScore === "number" && <span className="rounded-full bg-[#fff0e8] px-2.5 py-1 text-xs font-bold text-[#924620]">{matchScore}% match</span>}
       </div>

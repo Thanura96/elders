@@ -51,6 +51,16 @@ model User {
   pricePerSession          Float?
   /// Integer minor units (cents). Source of truth for new bookings.
   priceCents               Int?
+  /// A person can offer meetings without changing account identity. Only published
+  /// profiles with at least one live offer are shown in discovery.
+  providerPublished        Boolean       @default(false)
+  providerPublishedAt      DateTime?
+  /// General service city/region only — never a home address.
+  providerServiceArea      String?
+  /// Booking rules selected by the person offering meetings.
+  providerMinimumNoticeHours Int         @default(24)
+  providerMaxBookingDays   Int           @default(60)
+  providerBufferMinutes    Int           @default(15)
   timezone                 String        @default("UTC")
   createdAt                DateTime      @default(now())
   updatedAt                DateTime      @updatedAt
@@ -103,6 +113,10 @@ enum NotificationType {
   PAYMENT_SUCCESSFUL
   REFUND_PROCESSED
   MEETING_REMINDER
+  BOOKING_MESSAGE
+  PAYMENT_EXPIRED
+  MEETING_COMPLETION_REQUEST
+  PAYOUT_READY
   STRIPE_ONBOARDING
   REPORT_SUBMITTED
   REPORT_RESOLVED
@@ -180,21 +194,34 @@ model Session {
   scheduledAt           DateTime?
   endsAt                DateTime?
   durationMinutes       Int?
+  /// Optional modern offer. Legacy bookings remain valid without an offer.
+  offerId               String?       @db.ObjectId
   meetingLocationId     String?       @db.ObjectId
   /// Shared after payment confirmation (venue notes / meetup instructions). Private until then.
   meetingDetails        String?
   /// Legacy Stripe PaymentIntent id — retained for historical documents.
-  stripePaymentIntentId String?       @unique
+  /// Uniqueness when a string is present is enforced by the partial Mongo index
+  /// managed in scripts/ensure-indexes.ts. Prisma cannot express that index.
+  stripePaymentIntentId String?
   /// Active payment gateway for this booking (PayHere by default).
   paymentProvider       PaymentProvider?
   /// Merchant order id sent to the gateway (idempotent checkout key).
-  paymentOrderId        String?       @unique
+  /// Uniqueness when a string is present is enforced by the partial Mongo index
+  /// managed in scripts/ensure-indexes.ts. Prisma cannot express that index.
+  paymentOrderId        String?
   /// Gateway payment id after successful charge (e.g. PayHere payment_id).
   paymentExternalId     String?
   paymentStatus         PaymentStatus @default(PENDING)
   paymentAuthorizedAt   DateTime?
+  /// Reservation is released if checkout is not verified by this time.
+  paymentExpiresAt      DateTime?
   paymentReleasedAt     DateTime?
   confirmedAt           DateTime?
+  /// Both participants acknowledge attendance before a payout can be reviewed.
+  memberCompletedAt     DateTime?
+  providerCompletedAt   DateTime?
+  payoutEligibleAt      DateTime?
+  lastReminderAt        DateTime?
   completedAt           DateTime?
   cancelledAt           DateTime?
   createdAt             DateTime      @default(now())
@@ -205,6 +232,8 @@ model Session {
   @@index([providerId, scheduledAt])
   @@index([status, scheduledAt])
   @@index([paymentStatus, createdAt])
+  @@index([status, paymentExpiresAt])
+  @@index([offerId])
   @@index([meetingLocationId])
 }
 
@@ -292,6 +321,66 @@ model ProviderAvailability {
   @@index([providerId, active])
 }
 
+/// A topic-specific, public meeting a user can offer. This deliberately lives
+/// outside User so one account can have many different paid offerings.
+model MeetingOffer {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  providerId      String   @db.ObjectId
+  topic           String
+  title           String
+  description     String?
+  priceCents      Int
+  durationMinutes Int      @default(60)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([providerId, active])
+  @@index([topic, active])
+}
+
+/// Provider-selected venues. A venue must be approved globally before it can
+/// be selected here; the mapping stops a booking being made somewhere the
+/// provider did not agree to meet.
+model ProviderVenue {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  providerId        String   @db.ObjectId
+  meetingLocationId String   @db.ObjectId
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([providerId, meetingLocationId])
+  @@index([meetingLocationId, active])
+  @@index([providerId, active])
+}
+
+/// Provider blackout dates (stored as a local YYYY-MM-DD string in the
+/// provider timezone). This avoids accidentally treating a local holiday as
+/// UTC and protects existing weekly availability.
+model AvailabilityException {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  providerId String   @db.ObjectId
+  dateYmd    String
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@unique([providerId, dateYmd])
+}
+
+/// Booking-scoped coordination. Messages are only available after a verified
+/// booking; profiles and discovery never expose this data.
+model BookingMessage {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  sessionId String   @db.ObjectId
+  senderId  String   @db.ObjectId
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([sessionId, createdAt])
+  @@index([senderId, createdAt])
+}
+
 /// Approved public venues for in-person meetings.
 model MeetingLocation {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
@@ -314,13 +403,16 @@ model PaymentTransaction {
   id                       String                    @id @default(auto()) @map("_id") @db.ObjectId
   bookingId                String?                   @db.ObjectId
   provider                 PaymentProvider           @default(PAYHERE)
-  /// Idempotency key for gateway notify / refund events.
-  gatewayEventId           String?                   @unique
+  /// Idempotency key for gateway notify / refund events. Existing ledger rows
+  /// may not have one; string-only uniqueness is enforced by a partial Mongo
+  /// index managed in scripts/ensure-indexes.ts.
+  gatewayEventId           String?
   orderId                  String?
   externalId               String?
   refundExternalId         String?
-  /// Legacy Stripe fields — retained for historical documents.
-  stripeEventId            String?                   @unique
+  /// Legacy Stripe fields — retained for historical documents. String-only
+  /// uniqueness is enforced by a partial Mongo index.
+  stripeEventId            String?
   stripePaymentIntentId    String?
   stripeCheckoutSessionId  String?
   stripeRefundId           String?
